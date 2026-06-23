@@ -1,0 +1,1041 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lead Quality Dashboard — MediaForce</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Syne:wght@400;500;600;700&family=Inter:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #0e0f11;
+  --surface: #16181c;
+  --surface2: #1e2026;
+  --border: rgba(255,255,255,0.07);
+  --border2: rgba(255,255,255,0.12);
+  --text: #f0f0ee;
+  --muted: #7a7d85;
+  --accent: #c8f060;
+  --accent2: #60d4f0;
+  --accent3: #f060a8;
+  --accent4: #f0a060;
+  --font-display: 'Syne', sans-serif;
+  --font-body: 'Inter', sans-serif;
+  --font-mono: 'DM Mono', monospace;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: var(--bg); color: var(--text); font-family: var(--font-body); font-size: 14px; min-height: 100vh; }
+
+/* Layout */
+.shell { max-width: 1200px; margin: 0 auto; padding: 0 24px 60px; }
+
+/* Header */
+.topbar { display: flex; align-items: center; justify-content: space-between; padding: 28px 0 32px; border-bottom: 0.5px solid var(--border); margin-bottom: 32px; }
+.logo { font-family: var(--font-display); font-size: 18px; font-weight: 700; letter-spacing: -0.02em; color: var(--text); display: flex; align-items: center; gap: 10px; }
+.logo-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+.topbar-right { display: flex; align-items: center; gap: 12px; }
+.btn { font-family: var(--font-body); font-size: 12px; font-weight: 500; padding: 8px 16px; border-radius: 6px; cursor: pointer; transition: all 0.15s; border: none; }
+.btn-outline { background: transparent; border: 0.5px solid var(--border2); color: var(--muted); }
+.btn-outline:hover { border-color: var(--accent); color: var(--accent); }
+.btn-accent { background: var(--accent); color: #0e0f11; }
+.btn-accent:hover { background: #d8ff70; }
+#last-updated { font-size: 12px; color: var(--muted); font-family: var(--font-mono); }
+
+/* Upload Zone */
+.upload-zone { border: 1px dashed var(--border2); border-radius: 12px; padding: 36px; text-align: center; cursor: pointer; transition: all 0.2s; margin-bottom: 32px; position: relative; }
+.upload-zone:hover, .upload-zone.drag { border-color: var(--accent); background: rgba(200,240,96,0.03); }
+.upload-zone input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }
+.upload-icon { font-size: 28px; margin-bottom: 10px; opacity: 0.4; }
+.upload-title { font-family: var(--font-display); font-size: 15px; font-weight: 600; color: var(--text); margin-bottom: 6px; }
+.upload-sub { font-size: 12px; color: var(--muted); line-height: 1.6; }
+.upload-tags { display: flex; gap: 8px; justify-content: center; margin-top: 14px; flex-wrap: wrap; }
+.upload-tag { font-size: 11px; font-family: var(--font-mono); padding: 3px 10px; border-radius: 4px; border: 0.5px solid var(--border2); color: var(--muted); }
+.processing { display: none; align-items: center; gap: 10px; justify-content: center; color: var(--accent); font-size: 13px; }
+.spinner { width: 16px; height: 16px; border: 2px solid rgba(200,240,96,0.2); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* Summary Cards */
+.summary-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 32px; }
+.metric { background: var(--surface); border: 0.5px solid var(--border); border-radius: 10px; padding: 18px 20px; }
+.metric-label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 8px; }
+.metric-value { font-family: var(--font-display); font-size: 28px; font-weight: 700; color: var(--text); line-height: 1; }
+.metric-sub { font-size: 11px; color: var(--muted); margin-top: 6px; font-family: var(--font-mono); }
+
+/* Filter Bar */
+.filter-bar { display: flex; align-items: center; gap: 8px; margin-bottom: 20px; flex-wrap: wrap; }
+.filter-label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; margin-right: 4px; }
+.chip { font-size: 12px; font-family: var(--font-mono); padding: 5px 14px; border-radius: 20px; border: 0.5px solid var(--border2); background: transparent; color: var(--muted); cursor: pointer; transition: all 0.15s; }
+.chip:hover { border-color: var(--border2); color: var(--text); }
+.chip.active { background: var(--accent); border-color: var(--accent); color: #0e0f11; font-weight: 500; }
+
+/* Partner Cards */
+.partner-card { background: var(--surface); border: 0.5px solid var(--border); border-radius: 12px; margin-bottom: 12px; overflow: hidden; transition: border-color 0.2s; }
+.partner-card:hover { border-color: var(--border2); }
+.partner-header { display: flex; align-items: center; justify-content: space-between; padding: 18px 24px; cursor: pointer; user-select: none; }
+.partner-left { display: flex; align-items: center; gap: 14px; }
+.partner-indicator { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+.partner-name { font-family: var(--font-display); font-size: 16px; font-weight: 600; color: var(--text); }
+.partner-count { font-size: 12px; font-family: var(--font-mono); color: var(--muted); margin-top: 2px; }
+.partner-right { display: flex; align-items: center; gap: 24px; }
+.partner-kpi { text-align: right; }
+.partner-kpi-label { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+.partner-kpi-value { font-family: var(--font-display); font-size: 15px; font-weight: 600; color: var(--text); margin-top: 2px; }
+.chevron { color: var(--muted); font-size: 16px; transition: transform 0.2s; margin-left: 8px; }
+.chevron.open { transform: rotate(180deg); }
+
+/* Distribution Pills */
+.dist-section { padding: 0 24px 16px; border-top: 0.5px solid var(--border); }
+.dist-title { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; padding: 14px 0 10px; }
+.dist-bars { display: flex; flex-direction: column; gap: 6px; }
+.dist-row { display: flex; align-items: center; gap: 10px; }
+.dist-name { font-size: 12px; font-family: var(--font-mono); color: var(--muted); width: 180px; flex-shrink: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dist-bar-wrap { flex: 1; height: 6px; background: var(--surface2); border-radius: 3px; overflow: hidden; }
+.dist-bar { height: 100%; border-radius: 3px; transition: width 0.4s ease; }
+.dist-count { font-size: 11px; font-family: var(--font-mono); color: var(--muted); width: 30px; text-align: right; }
+
+/* Table */
+.table-section { padding: 0 24px 20px; }
+.table-wrap { overflow-x: auto; margin-top: 12px; }
+table { width: 100%; border-collapse: collapse; font-size: 12px; }
+thead th { font-size: 10px; font-weight: 500; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; padding: 8px 12px; border-bottom: 0.5px solid var(--border); text-align: left; white-space: nowrap; }
+tbody td { padding: 9px 12px; border-bottom: 0.5px solid var(--border); color: var(--text); vertical-align: middle; white-space: nowrap; }
+tbody tr:last-child td { border-bottom: none; }
+tbody tr:hover td { background: var(--surface2); }
+.tid { font-family: var(--font-mono); font-size: 11px; color: var(--muted); }
+.show-more { text-align: center; padding: 12px; font-size: 12px; color: var(--muted); border-top: 0.5px solid var(--border); cursor: pointer; }
+.show-more:hover { color: var(--accent); }
+
+/* Score Pills */
+.score { display: inline-block; padding: 2px 9px; border-radius: 4px; font-size: 11px; font-family: var(--font-mono); font-weight: 500; }
+.score-excellent { background: rgba(96,240,96,0.12); color: #7af07a; }
+.score-good { background: rgba(96,212,240,0.12); color: #60d4f0; }
+.score-average { background: rgba(240,160,96,0.12); color: #f0a060; }
+.score-fair { background: rgba(240,160,96,0.12); color: #f0a060; }
+.score-poor { background: rgba(240,80,80,0.12); color: #f07070; }
+.score-below { background: rgba(240,80,80,0.1); color: #e08080; }
+.score-na { background: rgba(255,255,255,0.05); color: var(--muted); }
+.score-approved { background: rgba(96,240,96,0.12); color: #7af07a; }
+.score-denied { background: rgba(240,80,80,0.12); color: #f07070; }
+.score-prequalified { background: rgba(96,212,240,0.12); color: #60d4f0; }
+.score-incomplete { background: rgba(255,255,255,0.05); color: var(--muted); }
+
+/* Empty State */
+.empty { text-align: center; padding: 60px 20px; color: var(--muted); }
+.empty-icon { font-size: 36px; opacity: 0.2; margin-bottom: 16px; }
+.empty-title { font-family: var(--font-display); font-size: 18px; color: var(--text); margin-bottom: 8px; }
+.empty-sub { font-size: 13px; line-height: 1.6; }
+
+/* Toast */
+.toast { position: fixed; bottom: 24px; right: 24px; background: var(--surface2); border: 0.5px solid var(--border2); border-radius: 8px; padding: 12px 18px; font-size: 13px; color: var(--text); opacity: 0; transform: translateY(10px); transition: all 0.3s; pointer-events: none; z-index: 999; }
+.toast.show { opacity: 1; transform: translateY(0); }
+.toast.success { border-color: rgba(200,240,96,0.3); }
+.toast.error { border-color: rgba(240,80,80,0.3); color: #f07070; }
+
+/* Partner colors */
+.color-amerisave { background: var(--accent); }
+.color-rocket { background: var(--accent2); }
+.color-naf { background: var(--accent3); }
+.color-aven { background: var(--accent4); }
+.color-quicken { background: #a78bfa; }
+</style>
+</head>
+<body>
+<div class="shell">
+
+  <div class="topbar">
+    <div class="logo">
+      <div class="logo-dot"></div>
+      MediaForce — Lead Quality Dashboard
+    </div>
+    <div class="topbar-right">
+      <span id="last-updated">No data loaded</span>
+      <button class="btn btn-outline" onclick="clearAllData()">Clear All Data</button>
+      <button class="btn btn-accent" onclick="exportCSV()">Export CSV</button>
+    </div>
+  </div>
+
+  <div class="upload-zone" id="uploadZone" ondragover="handleDragOver(event)" ondragleave="handleDragLeave(event)" ondrop="handleDrop(event)">
+    <input type="file" id="fileInput" accept=".csv,.xlsx,.xls" multiple onchange="handleFiles(this.files)">
+    <div class="upload-icon">↑</div>
+    <div class="upload-title">Drop partner report files here</div>
+    <div class="upload-sub">Supports CSV and Excel (.xlsx, .xls) — new files are added to existing data<br>Files are identified automatically by name or structure</div>
+    <div class="upload-tags">
+      <span class="upload-tag">AmeriSave</span>
+      <span class="upload-tag">Rocket Mortgage</span>
+      <span class="upload-tag">NAF</span>
+      <span class="upload-tag">Aven</span>
+      <span class="upload-tag">Quicken Loans</span>
+    </div>
+    <div class="processing" id="processing">
+      <div class="spinner"></div>
+      <span id="processing-text">Processing files...</span>
+    </div>
+  </div>
+
+  <div class="summary-grid">
+    <div class="metric">
+      <div class="metric-label">Total Leads</div>
+      <div class="metric-value" id="stat-total">—</div>
+      <div class="metric-sub" id="stat-period">No data loaded</div>
+    </div>
+    <div class="metric">
+      <div class="metric-label">Active Partners</div>
+      <div class="metric-value" id="stat-partners">—</div>
+      <div class="metric-sub" id="stat-partner-names">—</div>
+    </div>
+    <div class="metric">
+      <div class="metric-label">Avg Credit Score</div>
+      <div class="metric-value" id="stat-avg">—</div>
+      <div class="metric-sub">Numeric partners only</div>
+    </div>
+    <div class="metric">
+      <div class="metric-label">Missing Score</div>
+      <div class="metric-value" id="stat-missing">—</div>
+      <div class="metric-sub">N/A across all partners</div>
+    </div>
+  </div>
+
+  <div style="display:flex; gap:16px; align-items:flex-start; margin-bottom:20px;">
+    <!-- Left: Partner + SubID filters -->
+    <div style="flex:1; min-width:0;">
+      <div class="filter-bar" id="partner-filter-bar" style="margin-bottom:8px;">
+        <span class="filter-label">Partner</span>
+        <button class="chip active" onclick="filterPartner('all', this)">All</button>
+        <button class="chip" id="chip-amerisave" onclick="filterPartner('amerisave', this)">AmeriSave</button>
+        <button class="chip" id="chip-rocket" onclick="filterPartner('rocket', this)">Rocket Mortgage</button>
+        <button class="chip" id="chip-naf" onclick="filterPartner('naf', this)">NAF</button>
+        <button class="chip" id="chip-aven" onclick="filterPartner('aven', this)">Aven</button>
+        <button class="chip" id="chip-quicken" onclick="filterPartner('quicken', this)">Quicken Loans</button>
+      </div>
+      <div class="filter-bar" id="subid-filter-bar" style="padding-top:0;">
+        <span class="filter-label">Sub ID</span>
+        <div id="subid-chips" style="display:flex; gap:8px; flex-wrap:wrap;"></div>
+      </div>
+    </div>
+
+    <!-- Right: Date filter panel -->
+    <div id="date-filter-panel" style="background:var(--surface); border:0.5px solid var(--border); border-radius:10px; padding:12px 14px; min-width:200px; flex-shrink:0;">
+      <div style="font-size:10px; color:var(--muted); text-transform:uppercase; letter-spacing:.06em; margin-bottom:10px;">Date Filter</div>
+      <!-- Month quick chips -->
+      <div style="display:flex; gap:6px; margin-bottom:10px;">
+        <button class="chip active" id="month-all" onclick="filterMonth('all', this)" style="font-size:11px; padding:3px 10px;">All</button>
+        <button class="chip" id="month-may" onclick="filterMonth('may', this)" style="font-size:11px; padding:3px 10px;">May</button>
+        <button class="chip" id="month-jun" onclick="filterMonth('jun', this)" style="font-size:11px; padding:3px 10px;">Jun</button>
+      </div>
+      <!-- Date range -->
+      <div style="display:flex; flex-direction:column; gap:6px;">
+        <div style="display:flex; align-items:center; gap:6px;">
+          <span style="font-size:10px; color:var(--muted); width:20px;">From</span>
+          <input type="date" id="date-from" onchange="filterDateRange()" style="font-size:11px; background:var(--surface2); border:0.5px solid var(--border2); border-radius:4px; padding:3px 6px; color:var(--text); flex:1;">
+        </div>
+        <div style="display:flex; align-items:center; gap:6px;">
+          <span style="font-size:10px; color:var(--muted); width:20px;">To</span>
+          <input type="date" id="date-to" onchange="filterDateRange()" style="font-size:11px; background:var(--surface2); border:0.5px solid var(--border2); border-radius:4px; padding:3px 6px; color:var(--text); flex:1;">
+        </div>
+      </div>
+      <button onclick="clearDateFilter()" style="margin-top:8px; font-size:10px; color:var(--muted); background:none; border:none; cursor:pointer; padding:0; text-decoration:underline;">Clear dates</button>
+    </div>
+  </div>
+
+  <div id="dashboard-content">
+    <div class="empty">
+      <div class="empty-icon">◎</div>
+      <div class="empty-title">No data loaded yet</div>
+      <div class="empty-sub">Upload partner report files above to get started.<br>AmeriSave, Rocket Mortgage, NAF, and Aven are supported.</div>
+    </div>
+  </div>
+
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const STORAGE_KEY = 'mf_leads_v3';
+let allLeads = loadFromStorage();
+let activeFilter = 'all';
+let activeSubId = 'all';
+let activeDateFrom = null;
+let activeDateTo = null;
+let activeMonth = 'all';
+const ROWS_PREVIEW = 20;
+const expandedState = {};
+
+function loadFromStorage() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch(e) { return []; }
+}
+
+function saveToStorage() {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(allLeads)); } catch(e) {}
+}
+
+function handleDragOver(e) { e.preventDefault(); document.getElementById('uploadZone').classList.add('drag'); }
+function handleDragLeave() { document.getElementById('uploadZone').classList.remove('drag'); }
+function handleDrop(e) { e.preventDefault(); document.getElementById('uploadZone').classList.remove('drag'); handleFiles(e.dataTransfer.files); }
+
+function handleFiles(files) {
+  if (!files || !files.length) return;
+  showProcessing(true);
+  let pending = files.length;
+  let added = 0;
+  let errors = [];
+
+  Array.from(files).forEach(file => {
+    document.getElementById('processing-text').textContent = `Processing ${file.name}...`;
+    readFile(file).then(rows => {
+      const partner = detectPartner(file.name, rows);
+      if (!partner) { errors.push(file.name + ' (unrecognized)'); }
+      else {
+        const parsed = parsePartner(partner, rows);
+        let newCount = 0;
+        const existingTIDs = new Set(allLeads.map(l => l.tid));
+        parsed.forEach(lead => {
+          if (!existingTIDs.has(lead.tid)) { allLeads.push(lead); newCount++; }
+        });
+        added += newCount;
+      }
+    }).catch(() => errors.push(file.name)).finally(() => {
+      pending--;
+      if (pending === 0) {
+        saveToStorage();
+        showProcessing(false);
+        updateDashboard();
+        const msg = errors.length
+          ? `Added ${added} leads. Errors: ${errors.join(', ')}`
+          : `Added ${added} new leads (${allLeads.length} total)`;
+        showToast(msg, errors.length ? 'error' : 'success');
+      }
+    });
+  });
+}
+
+function readFile(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = e => {
+      try {
+        const wb = XLSX.read(e.target.result, { type: 'binary', cellDates: true });
+        const ws = wb.Sheets[wb.SheetNames[0]];
+        const rows = XLSX.utils.sheet_to_json(ws, { defval: null });
+        resolve(rows);
+      } catch(err) { reject(err); }
+    };
+    reader.onerror = reject;
+    reader.readAsBinaryString(file);
+  });
+}
+
+function detectPartner(filename, rows) {
+  const f = filename.toLowerCase();
+  if (f.includes('amerisave')) return 'amerisave';
+  if (f.includes('affiliate') || f.includes('rocket')) return 'rocket';
+  if (f.includes('aven')) return 'aven';
+  if (rows.length && rows[0]) {
+    const keys = Object.keys(rows[0]).join(',').toLowerCase();
+    if (keys.includes('lead provider id') || keys.includes('soft')) return 'amerisave';
+    if (keys.includes('aff_sub') || keys.includes('selfassessedfico')) return 'rocket';
+    if (keys.includes('payable type') || keys.includes('pub id') || keys.includes('credit rating')) return 'naf';
+    if (keys.includes('utm_id') || keys.includes('fico_score_primary')) return 'aven';
+    if (keys.includes('sub id') && keys.includes('ltv')) return 'naf';
+  }
+  return null;
+}
+
+function parsePartner(partner, rows) {
+  const leads = [];
+  if (partner === 'amerisave') {
+    rows.forEach(r => {
+      const tid = r['Lead Provider ID'];
+      if (!tid || !String(tid).startsWith('102')) return;
+      const d = parseDate(r['Date']);
+      leads.push({
+        partner: 'amerisave',
+        tid: String(tid),
+        date: d,
+        subid: r['SourceId'] || 'Unknown',
+        creditScore: r['SOFT'] ? Number(r['SOFT']) : null,
+        creditType: 'numeric',
+        loanType: r['TransactionType'] || null,
+        loanAmount: null, ltv: null, state: null, status: null
+      });
+    });
+  } else if (partner === 'rocket') {
+    rows.forEach(r => {
+      const aff = r['Aff_Sub'] ? String(r['Aff_Sub']) : '';
+      const parts = aff.split('%2C');
+      const tid = parts[0];
+      if (!tid.startsWith('102')) return;
+      const subid = parts[1] || 'Unknown';
+      const d = parseDate(r['LeadCreateDate']);
+      if (!d || (new Date(d).getMonth() + 1) < 5) return;
+      leads.push({
+        partner: 'rocket',
+        tid,
+        date: d,
+        subid,
+        creditScore: r['SelfAssessedFICO'] || null,
+        creditType: 'text',
+        loanType: r['LoanPurpose'] || null,
+        loanAmount: null, ltv: null, state: null, status: null
+      });
+    });
+  } else if (partner === 'naf') {
+    rows.forEach(r => {
+      const tid = r['Sub ID'];
+      if (!tid || !String(tid).startsWith('102')) return;
+      if (r['Payable Type1'] !== 'Yes') return;
+      const d = parseDate(r['Lead Date']);
+      leads.push({
+        partner: 'naf',
+        tid: String(tid),
+        date: d,
+        subid: r['Pub ID'] || 'Unknown',
+        creditScore: r['Credit Rating'] || null,
+        creditType: 'text',
+        loanType: r['Loan Type'] || null,
+        loanAmount: r['Loanamount Requested'] || null,
+        ltv: r['LTV'] || null,
+        state: r['Prospect State'] || null,
+        status: null
+      });
+    });
+  } else if (partner === 'aven') {
+    rows.forEach(r => {
+      const tid = r['UTM_ID'];
+      if (!tid || !String(tid).startsWith('102')) return;
+      const keyCols = ['UTM_ID','LEAD_SUBMITTED_DATE','FICO_SCORE_PRIMARY','CURRENT_STATUS','LINK'];
+      if (keyCols.some(k => r[k] === null || r[k] === undefined || r[k] === '')) return;
+      const d = parseDate(r['LEAD_SUBMITTED_DATE']);
+      leads.push({
+        partner: 'aven',
+        tid: String(tid),
+        date: d,
+        subid: r['LINK'] || 'Unknown',
+        creditScore: r['FICO_SCORE_PRIMARY'] ? Number(r['FICO_SCORE_PRIMARY']) : null,
+        creditType: 'numeric',
+        loanType: null,
+        loanAmount: r['LINE_SIZE'] || null,
+        ltv: null,
+        state: null,
+        status: r['CURRENT_STATUS'] || null
+      });
+    });
+  }
+  return leads;
+}
+
+function parseDate(val) {
+  if (!val) return null;
+  if (val instanceof Date) return val.toISOString().substring(0,10);
+  const s = String(val);
+  const m = s.match(/(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})/);
+  if (m) {
+    const y = m[3].length === 2 ? '20'+m[3] : m[3];
+    return `${y}-${m[1].padStart(2,'0')}-${m[2].padStart(2,'0')}`;
+  }
+  if (s.match(/^\d{4}-\d{2}-\d{2}/)) return s.substring(0,10);
+  return null;
+}
+
+function showProcessing(show) {
+  const zone = document.getElementById('uploadZone');
+  const proc = document.getElementById('processing');
+  proc.style.display = show ? 'flex' : 'none';
+}
+
+function showToast(msg, type='success') {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = 'toast show ' + type;
+  setTimeout(() => t.className = 'toast', 3500);
+}
+
+function filterPartner(partner, btn) {
+  activeFilter = partner;
+  activeSubId = 'all';
+  // reset all partner chips, then activate the clicked one
+  document.querySelectorAll('#partner-filter-bar .chip').forEach(c => c.classList.remove('active'));
+  btn.classList.add('active');
+  updateDashboard();
+}
+
+function getFilteredLeads() {
+  let leads = activeFilter === 'all' ? allLeads : allLeads.filter(l => l.partner === activeFilter);
+  if (activeSubId !== 'all') {
+    leads = leads.filter(l => l.subid === activeSubId);
+  }
+  if (activeMonth === 'may') {
+    leads = leads.filter(l => l.date && l.date.includes('-05-'));
+  } else if (activeMonth === 'jun') {
+    leads = leads.filter(l => l.date && l.date.includes('-06-'));
+  }
+  if (activeDateFrom) {
+    leads = leads.filter(l => l.date && l.date >= activeDateFrom);
+  }
+  if (activeDateTo) {
+    leads = leads.filter(l => l.date && l.date <= activeDateTo);
+  }
+  return leads;
+}
+
+function renderSubIdFilter() {
+  const chips = document.getElementById('subid-chips');
+  if (!chips) return;
+  const source = activeFilter === 'all' ? allLeads : allLeads.filter(l => l.partner === activeFilter);
+  const counts = {};
+  source.forEach(l => { if (l.subid && l.subid !== 'Unknown') counts[l.subid] = (counts[l.subid]||0)+1; });
+  const sorted = Object.entries(counts).sort((a,b) => b[1]-a[1]);
+  let html = `<button class="chip ${activeSubId==='all'?'active':''}" onclick="filterSubId('all', this)">All</button>`;
+  sorted.forEach(([sid, cnt]) => {
+    const active = activeSubId === sid ? 'active' : '';
+    html += `<button class="chip ${active}" onclick="filterSubId('${sid.replace(/'/g,"\\'").replace(/"/g,'&quot;')}', this)">${sid} <span style="opacity:0.6;font-size:10px">${cnt}</span></button>`;
+  });
+  chips.innerHTML = html;
+  document.getElementById('subid-filter-bar').style.display = sorted.length ? 'flex' : 'none';
+}
+
+function filterMonth(month, btn) {
+  activeMonth = month;
+  activeDateFrom = null;
+  activeDateTo = null;
+  document.getElementById('date-from').value = '';
+  document.getElementById('date-to').value = '';
+  document.querySelectorAll('#date-filter-panel .chip').forEach(c => c.classList.remove('active'));
+  btn.classList.add('active');
+  updateDashboard();
+}
+
+function filterDateRange() {
+  const from = document.getElementById('date-from').value;
+  const to = document.getElementById('date-to').value;
+  activeDateFrom = from || null;
+  activeDateTo = to || null;
+  // Clear month chips when using custom range
+  if (from || to) {
+    activeMonth = 'all';
+    document.querySelectorAll('#date-filter-panel .chip').forEach(c => c.classList.remove('active'));
+  }
+  updateDashboard();
+}
+
+function clearDateFilter() {
+  activeDateFrom = null;
+  activeDateTo = null;
+  activeMonth = 'all';
+  document.getElementById('date-from').value = '';
+  document.getElementById('date-to').value = '';
+  document.querySelectorAll('#date-filter-panel .chip').forEach(c => c.classList.remove('active'));
+  document.getElementById('month-all').classList.add('active');
+  updateDashboard();
+}
+
+function filterSubId(subid, btn) {
+  activeSubId = subid;
+  updateDashboard();
+}
+
+function updateDashboard() {
+  renderSubIdFilter();
+  const leads = getFilteredLeads();
+  updateStats(leads);
+  renderPartners(leads);
+  updateLastUpdated();
+}
+
+function updateLastUpdated() {
+  const el = document.getElementById('last-updated');
+  if (!allLeads.length) { el.textContent = 'No data loaded'; return; }
+  const dates = allLeads.map(l => l.date).filter(Boolean).sort();
+  el.textContent = `Data: ${dates[0]} → ${dates[dates.length-1]}`;
+}
+
+function updateStats(leads) {
+  document.getElementById('stat-total').textContent = leads.length || '—';
+  const partners = [...new Set(leads.map(l => l.partner))];
+  document.getElementById('stat-partners').textContent = partners.length || '—';
+  document.getElementById('stat-partner-names').textContent = partners.map(partnerLabel).join(', ') || '—';
+  const numeric = leads.filter(l => l.creditType === 'numeric' && l.creditScore !== null);
+  const avg = numeric.length ? Math.round(numeric.reduce((s,l) => s + l.creditScore, 0) / numeric.length) : null;
+  document.getElementById('stat-avg').textContent = avg || '—';
+  const missing = leads.filter(l => l.creditScore === null).length;
+  document.getElementById('stat-missing').textContent = leads.length ? missing : '—';
+  document.getElementById('stat-period').textContent = leads.length ? `${leads.length} payable leads` : 'No data loaded';
+}
+
+function partnerLabel(p) {
+  return {amerisave:'AmeriSave', rocket:'Rocket Mortgage', naf:'NAF', aven:'Aven', quicken:'Quicken Loans'}[p] || p;
+}
+function partnerColor(p) {
+  return {amerisave:'#c8f060', rocket:'#60d4f0', naf:'#f060a8', aven:'#f0a060', quicken:'#a78bfa'}[p] || '#aaa';
+}
+
+function renderPartners(leads) {
+  const content = document.getElementById('dashboard-content');
+  if (!leads.length) {
+    content.innerHTML = `<div class="empty"><div class="empty-icon">◎</div><div class="empty-title">No data loaded yet</div><div class="empty-sub">Upload partner report files above to get started.</div></div>`;
+    return;
+  }
+  const partners = [...new Set(leads.map(l => l.partner))];
+  content.innerHTML = partners.map(p => renderPartnerCard(p, leads.filter(l => l.partner === p))).join('');
+}
+
+function creditBucket(score) {
+  if (score >= 740) return 'Excellent';
+  if (score >= 670) return 'Good';
+  if (score >= 580) return 'Fair';
+  return 'Poor';
+}
+const bucketOrder = ['Excellent','Good','Average','Fair','Below Average','Poor'];
+const bucketColors = {
+  'Excellent':'#7af07a','Good':'#60d4f0',
+  'Average':'#f0a060','Fair':'#f0a060','Below Average':'#e08080','Poor':'#f07070'
+};
+
+function renderCreditBar(dist, total, color) {
+  const entries = bucketOrder.filter(b => dist[b]).map(b => ({label:b, cnt:dist[b], pct: Math.round(dist[b]/total*100)}));
+  let bar = '<div style="display:flex;height:12px;border-radius:6px;overflow:hidden;width:100%;gap:1px;margin:10px 0 8px;">';
+  entries.forEach(e => {
+    bar += `<div title="${e.label}: ${e.cnt} (${e.pct}%)" style="width:${e.pct}%;background:${bucketColors[e.label]||color};min-width:2px"></div>`;
+  });
+  bar += '</div>';
+  let legend = '<div style="display:flex;flex-wrap:wrap;gap:8px 16px;margin-bottom:4px;">';
+  entries.forEach(e => {
+    legend += `<div style="display:flex;align-items:center;gap:5px;font-size:11px;color:var(--muted);">
+      <div style="width:8px;height:8px;border-radius:2px;background:${bucketColors[e.label]||color};flex-shrink:0"></div>
+      <span>${e.label}</span>
+      <span style="color:var(--text);font-family:var(--font-mono)">${e.pct}%</span>
+      <span style="opacity:0.5;font-size:10px">(${e.cnt})</span>
+    </div>`;
+  });
+  legend += '</div>';
+  return bar + legend;
+}
+
+function renderPartnerCard(partner, leads) {
+  const label = partnerLabel(partner);
+  const color = partnerColor(partner);
+  const numeric = leads.filter(l => l.creditType === 'numeric' && l.creditScore !== null);
+  const avgScore = numeric.length ? Math.round(numeric.reduce((s,l) => s + l.creditScore, 0) / numeric.length) : null;
+  const isOpen = expandedState[partner] !== false;
+
+  // Close rate
+  const saleLeads = leads.filter(l => l.sale === true);
+  const closeRate = leads.length ? Math.round(saleLeads.length / leads.length * 100) : 0;
+  const hasSale = saleLeads.length > 0;
+
+  // Credit score distribution bar
+  let creditBarHTML = '';
+  if (numeric.length) {
+    const dist = {};
+    numeric.forEach(l => { const b = creditBucket(l.creditScore); dist[b] = (dist[b]||0)+1; });
+    creditBarHTML = renderCreditBar(dist, numeric.length, color);
+  } else if (leads.length && leads[0] && leads[0].creditType === 'text') {
+    const dist = {};
+    leads.forEach(l => {
+      if (!l.creditScore) return;
+      const s = l.creditScore;
+      // Normalize NAF-style "Good (680 - 719)" → "Good" etc.
+      let key = s;
+      if (s.startsWith('Excellent')) key = 'Excellent';
+      else if (s.startsWith('Good')) key = 'Good';
+      else if (s.startsWith('Fair')) key = 'Fair';
+      else if (s.startsWith('Poor')) key = 'Poor';
+      else if (s.startsWith('Average')) key = 'Average';
+      else if (s.startsWith('Below')) key = 'Below Average';
+      dist[key] = (dist[key]||0)+1;
+    });
+    const total = leads.filter(l=>l.creditScore).length;
+    creditBarHTML = renderCreditBar(dist, total, color);
+  }
+
+  // Sub ID bars
+  const subids = {};
+  leads.forEach(l => { subids[l.subid] = (subids[l.subid] || 0) + 1; });
+  const sortedSubs = Object.entries(subids).sort((a,b) => b[1]-a[1]).slice(0,6);
+  const maxCount = sortedSubs[0]?.[1] || 1;
+
+  let distHTML = '<div class="dist-section">';
+  distHTML += '<div class="dist-title">Credit Score Distribution</div>' + creditBarHTML;
+  // Loan Amount distribution (sale leads only, amerisave)
+  if (partner === 'amerisave') {
+    const saleWithLoan = leads.filter(l => l.sale && l.loanAmount);
+    if (saleWithLoan.length) {
+      const buckets = {'<$100K':0,'$100K–$200K':0,'$200K–$300K':0,'$300K+':0};
+      saleWithLoan.forEach(l => {
+        const a = l.loanAmount;
+        if (a < 100000) buckets['<$100K']++;
+        else if (a < 200000) buckets['$100K–$200K']++;
+        else if (a < 300000) buckets['$200K–$300K']++;
+        else buckets['$300K+']++;
+      });
+      const loanColors = {'<$100K':'#185FA5','$100K–$200K':'#0F6E56','$200K–$300K':'#BA7517','$300K+':'#7C3AED'};
+      const totalSale = saleWithLoan.length;
+      distHTML += '<div class="dist-title" style="margin-top:14px">Loan Amount — Closed Sales</div>';
+      // Stacked bar
+      distHTML += '<div style="display:flex;height:10px;border-radius:5px;overflow:hidden;gap:1px;margin-bottom:8px;">';
+      Object.entries(buckets).filter(([,v])=>v>0).forEach(([k,v]) => {
+        distHTML += `<div style="width:${Math.round(v/totalSale*100)}%;background:${loanColors[k]};min-width:2px" title="${k}: ${v}"></div>`;
+      });
+      distHTML += '</div>';
+      // Legend + sale detail table
+      distHTML += '<div style="display:flex;flex-wrap:wrap;gap:6px 14px;margin-bottom:12px;">';
+      Object.entries(buckets).filter(([,v])=>v>0).forEach(([k,v]) => {
+        distHTML += `<div style="display:flex;align-items:center;gap:5px;font-size:11px;color:var(--color-text-secondary);">
+          <div style="width:8px;height:8px;border-radius:2px;background:${loanColors[k]}"></div>
+          <span>${k}</span>
+          <span style="color:var(--color-text-primary);font-family:var(--font-mono)">${Math.round(v/totalSale*100)}%</span>
+          <span style="opacity:.5;font-size:10px">(${v})</span>
+        </div>`;
+      });
+      distHTML += '</div>';
+      // Sale detail rows
+      distHTML += '<div style="font-size:10px;color:var(--color-text-secondary);text-transform:uppercase;letter-spacing:.06em;margin-bottom:8px;">Sale details</div>';
+      distHTML += '<table style="width:100%;border-collapse:collapse;font-size:12px;margin-bottom:4px;">';
+      distHTML += '<thead><tr><th style="font-size:10px;font-weight:500;color:var(--color-text-secondary);text-transform:uppercase;padding:5px 8px;border-bottom:0.5px solid var(--color-border-tertiary);text-align:left">TID</th><th style="font-size:10px;font-weight:500;color:var(--color-text-secondary);text-transform:uppercase;padding:5px 8px;border-bottom:0.5px solid var(--color-border-tertiary);text-align:left">Source ID</th><th style="font-size:10px;font-weight:500;color:var(--color-text-secondary);text-transform:uppercase;padding:5px 8px;border-bottom:0.5px solid var(--color-border-tertiary);text-align:left">Date</th><th style="font-size:10px;font-weight:500;color:var(--color-text-secondary);text-transform:uppercase;padding:5px 8px;border-bottom:0.5px solid var(--color-border-tertiary);text-align:left">SOFT Score</th><th style="font-size:10px;font-weight:500;color:var(--color-text-secondary);text-transform:uppercase;padding:5px 8px;border-bottom:0.5px solid var(--color-border-tertiary);text-align:left">Loan Amount</th><th style="font-size:10px;font-weight:500;color:var(--color-text-secondary);text-transform:uppercase;padding:5px 8px;border-bottom:0.5px solid var(--color-border-tertiary);text-align:left">LTV</th><th style="font-size:10px;font-weight:500;color:var(--color-text-secondary);text-transform:uppercase;padding:5px 8px;border-bottom:0.5px solid var(--color-border-tertiary);text-align:left">State</th></tr></thead><tbody>';
+      saleWithLoan.forEach(l => {
+        const scoreClass = l.creditScore >= 740 ? 'excellent' : l.creditScore >= 670 ? 'good' : l.creditScore >= 580 ? 'fair' : 'poor';
+        distHTML += `<tr>
+          <td style="font-family:var(--font-mono);font-size:11px;color:var(--color-text-secondary);padding:6px 8px;border-bottom:0.5px solid var(--color-border-tertiary)">${l.tid.length > 14 ? l.tid.substring(0,14)+"…" : l.tid}</td>
+          <td style="padding:6px 8px;border-bottom:0.5px solid var(--color-border-tertiary);font-size:11px;color:var(--color-text-secondary)">${l.subid||'—'}</td>
+          <td style="padding:6px 8px;border-bottom:0.5px solid var(--color-border-tertiary);color:var(--color-text-secondary)">${l.date||'—'}</td>
+          <td style="padding:6px 8px;border-bottom:0.5px solid var(--color-border-tertiary)">${scorePill(l.creditScore,'numeric')}</td>
+          <td style="padding:6px 8px;border-bottom:0.5px solid var(--color-border-tertiary);font-weight:500;color:var(--color-text-primary)">$${Number(l.loanAmount).toLocaleString()}</td>
+          <td style="padding:6px 8px;border-bottom:0.5px solid var(--color-border-tertiary);color:var(--color-text-secondary)">${l.ltv||'—'}</td>
+          <td style="padding:6px 8px;border-bottom:0.5px solid var(--color-border-tertiary);color:var(--color-text-secondary)">${l.state||'—'}</td>
+        </tr>`;
+      });
+      distHTML += '</tbody></table>';
+    }
+  }
+
+  // Loan Amount distribution for NAF
+  if (partner === 'naf') {
+    const nafWithLoan = leads.filter(l => l.loanAmount);
+    if (nafWithLoan.length) {
+      const buckets = {'<$100K':0,'$100K–$200K':0,'$200K–$300K':0,'$300K+':0};
+      nafWithLoan.forEach(l => {
+        const a = l.loanAmount;
+        if (a < 100000) buckets['<$100K']++;
+        else if (a < 200000) buckets['$100K–$200K']++;
+        else if (a < 300000) buckets['$200K–$300K']++;
+        else buckets['$300K+']++;
+      });
+      const loanColors = {'<$100K':'#185FA5','$100K–$200K':'#0F6E56','$200K–$300K':'#BA7517','$300K+':'#7C3AED'};
+      const totalLoan = nafWithLoan.length;
+      distHTML += '<div class="dist-title" style="margin-top:14px">Loan Amount Distribution</div>';
+      distHTML += '<div style="display:flex;height:10px;border-radius:5px;overflow:hidden;gap:1px;margin-bottom:8px;">';
+      Object.entries(buckets).filter(([,v])=>v>0).forEach(([k,v]) => {
+        distHTML += `<div style="width:${Math.round(v/totalLoan*100)}%;background:${loanColors[k]};min-width:2px" title="${k}: ${v}"></div>`;
+      });
+      distHTML += '</div>';
+      distHTML += '<div style="display:flex;flex-wrap:wrap;gap:6px 14px;margin-bottom:4px;">';
+      Object.entries(buckets).filter(([,v])=>v>0).forEach(([k,v]) => {
+        distHTML += `<div style="display:flex;align-items:center;gap:5px;font-size:11px;color:var(--color-text-secondary);">
+          <div style="width:8px;height:8px;border-radius:2px;background:${loanColors[k]}"></div>
+          <span>${k}</span>
+          <span style="color:var(--color-text-primary);font-family:var(--font-mono)">${Math.round(v/totalLoan*100)}%</span>
+          <span style="opacity:.5;font-size:10px">(${v})</span>
+        </div>`;
+      });
+      distHTML += '</div>';
+    }
+
+    // Lock details for NAF
+    const nafSales = leads.filter(l => l.sale === true);
+    if (nafSales.length) {
+      // Loan amount distribution
+      const buckets = {'<$100K':0,'$100K–$200K':0,'$200K–$300K':0,'$300K+':0};
+      const loanColors = {'<$100K':'#185FA5','$100K–$200K':'#0F6E56','$200K–$300K':'#BA7517','$300K+':'#7C3AED'};
+      nafSales.filter(l=>l.loanAmount).forEach(l => {
+        const a = l.loanAmount;
+        if (a < 100000) buckets['<$100K']++;
+        else if (a < 200000) buckets['$100K–$200K']++;
+        else if (a < 300000) buckets['$200K–$300K']++;
+        else buckets['$300K+']++;
+      });
+      const totalLoan = nafSales.filter(l=>l.loanAmount).length;
+
+      distHTML += `<div class="dist-title" style="margin-top:14px">Lock Leads — ${nafSales.length} / ${leads.length} <span style="font-weight:400;opacity:.6">(${Math.round(nafSales.length/leads.length*100)}%)</span></div>`;
+
+      if (totalLoan) {
+        distHTML += '<div style="display:flex;height:10px;border-radius:5px;overflow:hidden;gap:1px;margin-bottom:8px;">';
+        Object.entries(buckets).filter(([,v])=>v>0).forEach(([k,v]) => {
+          distHTML += `<div style="width:${Math.round(v/totalLoan*100)}%;background:${loanColors[k]};min-width:2px" title="${k}: ${v}"></div>`;
+        });
+        distHTML += '</div>';
+        distHTML += '<div style="display:flex;flex-wrap:wrap;gap:6px 14px;margin-bottom:10px;">';
+        Object.entries(buckets).filter(([,v])=>v>0).forEach(([k,v]) => {
+          distHTML += `<div style="display:flex;align-items:center;gap:5px;font-size:11px;color:var(--color-text-secondary);">
+            <div style="width:8px;height:8px;border-radius:2px;background:${loanColors[k]}"></div>
+            <span>${k}</span>
+            <span style="color:var(--color-text-primary);font-family:var(--font-mono)">${Math.round(v/totalLoan*100)}%</span>
+            <span style="opacity:.5;font-size:10px">(${v})</span>
+          </div>`;
+        });
+        distHTML += '</div>';
+      }
+
+      distHTML += '<table style="width:100%;border-collapse:collapse;font-size:12px;margin-bottom:4px;">';
+      distHTML += '<thead><tr>';
+      ['TID','Source ID','Date','Credit Score','Loan Amount','LTV','State'].forEach(h => {
+        distHTML += `<th style="font-size:10px;font-weight:500;color:var(--color-text-secondary);text-transform:uppercase;padding:5px 8px;border-bottom:0.5px solid var(--color-border-tertiary);text-align:left">${h}</th>`;
+      });
+      distHTML += '</tr></thead><tbody>';
+      nafSales.forEach(l => {
+        distHTML += `<tr>
+          <td style="font-family:var(--font-mono);font-size:11px;color:var(--color-text-secondary);padding:6px 8px;border-bottom:0.5px solid var(--color-border-tertiary)">${l.tid.substring(0,14)}…</td>
+          <td style="padding:6px 8px;border-bottom:0.5px solid var(--color-border-tertiary);font-size:11px;color:var(--color-text-secondary)">${l.subid||'—'}</td>
+          <td style="padding:6px 8px;border-bottom:0.5px solid var(--color-border-tertiary);color:var(--color-text-secondary)">${l.date||'—'}</td>
+          <td style="padding:6px 8px;border-bottom:0.5px solid var(--color-border-tertiary)">${scorePill(l.creditScore,'text')}</td>
+          <td style="padding:6px 8px;border-bottom:0.5px solid var(--color-border-tertiary);font-weight:500;color:var(--color-text-primary)">${l.loanAmount ? '$'+Number(l.loanAmount).toLocaleString() : '—'}</td>
+          <td style="padding:6px 8px;border-bottom:0.5px solid var(--color-border-tertiary);color:var(--color-text-secondary)">${l.ltv||'—'}</td>
+          <td style="padding:6px 8px;border-bottom:0.5px solid var(--color-border-tertiary);color:var(--color-text-secondary)">${l.state||'—'}</td>
+        </tr>`;
+      });
+      distHTML += '</tbody></table>';
+    }
+  }
+
+  // Setup leads section for Rocket
+  if (partner === 'rocket') {
+    const setupLeads = leads.filter(l => l.setup === true);
+    if (setupLeads.length) {
+      // Loan amount distribution (requested)
+      const buckets = {'<$100K':0,'$100K–$200K':0,'$200K–$300K':0,'$300K+':0};
+      const loanColors = {'<$100K':'#185FA5','$100K–$200K':'#0F6E56','$200K–$300K':'#BA7517','$300K+':'#7C3AED'};
+      setupLeads.filter(l=>l.loanAmount).forEach(l => {
+        const a = l.loanAmount;
+        if (a < 100000) buckets['<$100K']++;
+        else if (a < 200000) buckets['$100K–$200K']++;
+        else if (a < 300000) buckets['$200K–$300K']++;
+        else buckets['$300K+']++;
+      });
+      const totalLoan = setupLeads.filter(l=>l.loanAmount).length;
+
+      distHTML += `<div class="dist-title" style="margin-top:14px">Setup Leads — ${setupLeads.length} / ${leads.length} <span style="font-weight:400;opacity:.6">(${Math.round(setupLeads.length/leads.length*100)}%)</span></div>`;
+
+      if (totalLoan) {
+        distHTML += '<div style="display:flex;height:10px;border-radius:5px;overflow:hidden;gap:1px;margin-bottom:8px;">';
+        Object.entries(buckets).filter(([,v])=>v>0).forEach(([k,v]) => {
+          distHTML += `<div style="width:${Math.round(v/totalLoan*100)}%;background:${loanColors[k]};min-width:2px" title="${k}: ${v}"></div>`;
+        });
+        distHTML += '</div>';
+        distHTML += '<div style="display:flex;flex-wrap:wrap;gap:6px 14px;margin-bottom:10px;">';
+        Object.entries(buckets).filter(([,v])=>v>0).forEach(([k,v]) => {
+          distHTML += `<div style="display:flex;align-items:center;gap:5px;font-size:11px;color:var(--color-text-secondary);">
+            <div style="width:8px;height:8px;border-radius:2px;background:${loanColors[k]}"></div>
+            <span>${k}</span>
+            <span style="color:var(--color-text-primary);font-family:var(--font-mono)">${Math.round(v/totalLoan*100)}%</span>
+            <span style="opacity:.5;font-size:10px">(${v})</span>
+          </div>`;
+        });
+        distHTML += '</div>';
+      }
+
+      distHTML += '<table style="width:100%;border-collapse:collapse;font-size:12px;margin-bottom:4px;">';
+      distHTML += '<thead><tr>';
+      ['TID','Sub ID','Lead Date','Setup Date','Credit Score','Requested Amount'].forEach(h => {
+        distHTML += `<th style="font-size:10px;font-weight:500;color:var(--color-text-secondary);text-transform:uppercase;padding:5px 8px;border-bottom:0.5px solid var(--color-border-tertiary);text-align:left">${h}</th>`;
+      });
+      distHTML += '</tr></thead><tbody>';
+      setupLeads.forEach(l => {
+        distHTML += `<tr>
+          <td style="font-family:var(--font-mono);font-size:11px;color:var(--color-text-secondary);padding:6px 8px;border-bottom:0.5px solid var(--color-border-tertiary)">${l.tid.substring(0,14)}…</td>
+          <td style="padding:6px 8px;border-bottom:0.5px solid var(--color-border-tertiary);font-size:11px;color:var(--color-text-secondary)">${l.subid||'—'}</td>
+          <td style="padding:6px 8px;border-bottom:0.5px solid var(--color-border-tertiary);color:var(--color-text-secondary)">${l.date||'—'}</td>
+          <td style="padding:6px 8px;border-bottom:0.5px solid var(--color-border-tertiary);color:var(--color-text-secondary)">${l.setupDate||'—'}</td>
+          <td style="padding:6px 8px;border-bottom:0.5px solid var(--color-border-tertiary)">${scorePill(l.creditScore,'text')}</td>
+          <td style="padding:6px 8px;border-bottom:0.5px solid var(--color-border-tertiary);font-weight:500;color:var(--color-text-primary)">${l.loanAmount ? '$'+Number(l.loanAmount).toLocaleString() : '—'}</td>
+        </tr>`;
+      });
+      distHTML += '</tbody></table>';
+    }
+  }
+  sortedSubs.forEach(([sid, cnt]) => {
+    const pct = Math.round(cnt/maxCount*100);
+    distHTML += `<div class="dist-row">
+      <div class="dist-name" title="${sid}">${sid}</div>
+      <div class="dist-bar-wrap"><div class="dist-bar" style="width:${pct}%;background:${color}22;border-left:3px solid ${color}"></div></div>
+      <div class="dist-count">${cnt}</div>
+    </div>`;
+  });
+  distHTML += '</div></div>';
+
+  const tableHTML = renderTable(partner, leads);
+
+  const kpiLabel = numeric.length ? 'Avg Credit Score' : 'Credit Score';
+  const kpiVal = numeric.length ? avgScore : 'Textual';
+
+  const closeRateHTML = hasSale ? `
+    <div class="partner-kpi">
+      <div class="partner-kpi-label">Close Rate</div>
+      <div class="partner-kpi-value" style="color:var(--accent)">${closeRate}% <span style="font-size:11px;color:var(--muted);font-weight:400">(${saleLeads.length}/${leads.length})</span></div>
+    </div>` : '';
+
+  return `<div class="partner-card" id="card-${partner}">
+    <div class="partner-header" onclick="toggleCard('${partner}')">
+      <div class="partner-left">
+        <div class="partner-indicator color-${partner}"></div>
+        <div>
+          <div class="partner-name">${label}</div>
+          <div class="partner-count">${leads.length} leads</div>
+        </div>
+      </div>
+      <div class="partner-right">
+        ${closeRateHTML}
+        <div class="partner-kpi">
+          <div class="partner-kpi-label">${kpiLabel}</div>
+          <div class="partner-kpi-value">${kpiVal || '—'}</div>
+        </div>
+        <svg class="chevron ${isOpen?'open':''}" id="chevron-${partner}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><polyline points="6 9 12 15 18 9"/></svg>
+      </div>
+    </div>
+    <div id="body-${partner}" style="display:${isOpen?'block':'none'}">
+      ${distHTML}
+      ${tableHTML}
+    </div>
+  </div>`;
+}
+function renderTable(partner, leads) {
+  const shown = leads.slice(0, ROWS_PREVIEW);
+  let headers, rowFn;
+
+  if (partner === 'amerisave') {
+    headers = ['TID','Source ID','Date','SOFT Score','Loan Type'];
+    rowFn = l => `<tr>
+      <td class="tid" title="${l.tid}">${l.tid.substring(0,14)}…</td>
+      <td>${l.subid}</td><td>${l.date||'—'}</td>
+      <td>${scorePill(l.creditScore, l.creditType)}</td>
+      <td style="color:var(--muted)">${l.loanType||'—'}</td>
+    </tr>`;
+  } else if (partner === 'rocket') {
+    headers = ['TID','Sub ID','Date','Credit Score','Loan Purpose'];
+    rowFn = l => `<tr>
+      <td class="tid" title="${l.tid}">${l.tid.substring(0,14)}…</td>
+      <td style="font-size:11px">${l.subid}</td><td>${l.date||'—'}</td>
+      <td>${scorePill(l.creditScore, l.creditType)}</td>
+      <td style="color:var(--muted)">${l.loanType||'—'}</td>
+    </tr>`;
+  } else if (partner === 'naf') {
+    headers = ['TID','Pub ID','Date','Credit Score','Loan Amount','LTV','State'];
+    rowFn = l => `<tr>
+      <td class="tid" title="${l.tid}">${l.tid.substring(0,14)}…</td>
+      <td style="font-size:11px">${l.subid}</td><td>${l.date||'—'}</td>
+      <td>${scorePill(l.creditScore, l.creditType)}</td>
+      <td>${l.loanAmount ? '$'+Number(l.loanAmount).toLocaleString() : '—'}</td>
+      <td>${l.ltv||'—'}</td><td>${l.state||'—'}</td>
+    </tr>`;
+  } else if (partner === 'quicken') {
+    headers = ['TID','Sub ID','Date','Credit Score','Loan Type'];
+    rowFn = l => `<tr>
+      <td class="tid" title="${l.tid}">${l.tid.substring(0,14)}…</td>
+      <td style="font-size:11px">${l.subid}</td><td>${l.date||'—'}</td>
+      <td>${scorePill(l.creditScore, l.creditType)}</td>
+      <td style="color:var(--muted)">${l.loanType||'—'}</td>
+    </tr>`;
+  } else {
+    headers = ['TID','Sub ID','Date','FICO Score','Status'];
+    rowFn = l => `<tr>
+      <td class="tid" title="${l.tid}">${l.tid.substring(0,14)}…</td>
+      <td style="font-size:11px">${l.subid}</td><td>${l.date||'—'}</td>
+      <td>${scorePill(l.creditScore, l.creditType)}</td>
+      <td>${statusPill(l.status)}</td>
+    </tr>`;
+  }
+
+  let html = `<div class="table-section"><div class="table-wrap"><table>
+    <thead><tr>${headers.map(h=>`<th>${h}</th>`).join('')}</tr></thead>
+    <tbody>${shown.map(rowFn).join('')}</tbody>
+  </table></div>`;
+  if (leads.length > ROWS_PREVIEW) {
+    html += `<div class="show-more" onclick="showAllRows('${partner}')">Show all ${leads.length} leads ↓</div>`;
+  }
+  html += `</div>`;
+  return html;
+}
+
+function showAllRows(partner) {
+  const leads = getFilteredLeads().filter(l => l.partner === partner);
+  const tableSection = document.querySelector(`#card-${partner} .table-section`);
+  if (!tableSection) return;
+  const tbody = tableSection.querySelector('tbody');
+  if (!tbody) return;
+  let rowFn;
+  if (partner === 'amerisave') rowFn = l => `<tr><td class="tid" title="${l.tid}">${l.tid.substring(0,14)}…</td><td>${l.subid}</td><td>${l.date||'—'}</td><td>${scorePill(l.creditScore, l.creditType)}</td><td style="color:var(--muted)">${l.loanType||'—'}</td></tr>`;
+  else if (partner === 'rocket') rowFn = l => `<tr><td class="tid" title="${l.tid}">${l.tid.substring(0,14)}…</td><td style="font-size:11px">${l.subid}</td><td>${l.date||'—'}</td><td>${scorePill(l.creditScore, l.creditType)}</td><td style="color:var(--muted)">${l.loanType||'—'}</td></tr>`;
+  else if (partner === 'naf') rowFn = l => `<tr><td class="tid" title="${l.tid}">${l.tid.substring(0,14)}…</td><td style="font-size:11px">${l.subid}</td><td>${l.date||'—'}</td><td>${scorePill(l.creditScore, l.creditType)}</td><td>${l.loanAmount ? '$'+Number(l.loanAmount).toLocaleString() : '—'}</td><td>${l.ltv||'—'}</td><td>${l.state||'—'}</td></tr>`;
+  else if (partner === 'quicken') rowFn = l => `<tr><td class="tid" title="${l.tid}">${l.tid.substring(0,14)}…</td><td style="font-size:11px">${l.subid}</td><td>${l.date||'—'}</td><td>${scorePill(l.creditScore, l.creditType)}</td><td style="color:var(--muted)">${l.loanType||'—'}</td></tr>`;
+  else rowFn = l => `<tr><td class="tid" title="${l.tid}">${l.tid.substring(0,14)}…</td><td style="font-size:11px">${l.subid}</td><td>${l.date||'—'}</td><td>${scorePill(l.creditScore, l.creditType)}</td><td>${statusPill(l.status)}</td></tr>`;
+  tbody.innerHTML = leads.map(rowFn).join('');
+  tableSection.querySelector('.show-more')?.remove();
+}
+
+function toggleCard(partner) {
+  const body = document.getElementById('body-'+partner);
+  const chevron = document.getElementById('chevron-'+partner);
+  const isOpen = body.style.display !== 'none';
+  body.style.display = isOpen ? 'none' : 'block';
+  chevron.classList.toggle('open', !isOpen);
+  expandedState[partner] = !isOpen;
+}
+
+function scorePill(val, type) {
+  if (val === null || val === undefined) return `<span class="score score-na">N/A</span>`;
+  if (type === 'numeric') {
+    const n = Number(val);
+    const cls = n >= 740 ? 'excellent' : n >= 670 ? 'good' : n >= 620 ? 'fair' : n >= 580 ? 'fair' : 'poor';
+    return `<span class="score score-${cls}">${n}</span>`;
+  }
+  const s = String(val).toLowerCase();
+  const cls = s.includes('excellent') ? 'excellent' : s.includes('good') ? 'good' : s.includes('average') && !s.includes('below') ? 'average' : s.includes('below') ? 'below' : s.includes('fair') ? 'fair' : s.includes('poor') ? 'poor' : 'na';
+  return `<span class="score score-${cls}">${val}</span>`;
+}
+
+function statusPill(s) {
+  if (!s) return `<span class="score score-na">—</span>`;
+  const cls = s.toLowerCase().includes('approv') ? 'approved' : s.toLowerCase().includes('denied') ? 'denied' : s.toLowerCase().includes('prequalif') || s.toLowerCase().includes('prequalif') ? 'prequalified' : 'incomplete';
+  return `<span class="score score-${cls}">${s}</span>`;
+}
+
+function scoreColor(s) {
+  const v = s.toLowerCase();
+  if (v.includes('excellent')) return '#7af07a';
+  if (v.includes('good')) return '#60d4f0';
+  if (v.includes('below')) return '#e08080';
+  if (v.includes('average')) return '#f0a060';
+  if (v.includes('fair')) return '#f0a060';
+  if (v.includes('poor')) return '#f07070';
+  return '#7a7d85';
+}
+
+function clearAllData() {
+  if (!confirm('Clear all loaded data?')) return;
+  allLeads = [];
+  saveToStorage();
+  updateDashboard();
+  showToast('All data cleared');
+}
+
+function exportCSV() {
+  if (!allLeads.length) { showToast('No data to export', 'error'); return; }
+  const leads = getFilteredLeads();
+  const headers = ['partner','tid','date','subid','creditScore','creditType','loanType','loanAmount','ltv','state','status'];
+  const rows = [headers.join(','), ...leads.map(l => headers.map(h => JSON.stringify(l[h]??'')).join(','))];
+  const blob = new Blob([rows.join('\n')], {type:'text/csv'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+  a.download = `lead_quality_${new Date().toISOString().substring(0,10)}.csv`;
+  a.click();
+}
+
+const PRELOADED_LEADS = [{"partner":"amerisave","tid":"1025a3c780f8f656b16b73bf6282e1","date":"2026-06-01","subid":"154984 - Home Equity","creditScore":739.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"1028b520484ce70e938b4aa4e1d928","date":"2026-06-01","subid":"154984 - Home Equity","creditScore":799.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102ff4fe52b07214e693218ebc2127","date":"2026-06-01","subid":"154984 - Home Equity","creditScore":717.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102bdee6c9e8120a8e35770cffac4f","date":"2026-06-02","subid":"154984 - Home Equity","creditScore":690.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"1022d13c31c003e304232e2ea737ab","date":"2026-06-02","subid":"154984 - Home Equity","creditScore":637.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102fa0de02e6065736afe1693a7cdc","date":"2026-06-02","subid":"154984 - Home Equity","creditScore":858.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"10225e31e223b627378f89719193f4","date":"2026-06-02","subid":"154984 - Home Equity","creditScore":806.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"1020bc98d9c0bd6c3a5681ea3bd7ba","date":"2026-06-02","subid":"154984 - Home Equity","creditScore":697.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102cec588b17c763b0b2528d7f6d08","date":"2026-06-02","subid":"154984 - Home Equity","creditScore":803.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102445b005d60c2d1fb03287f1e66b","date":"2026-06-03","subid":"154984 - Home Equity","creditScore":762.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102bc9c8b17cd9abfcc961cf22ac7d","date":"2026-06-03","subid":"155102 - Home Equity Social","creditScore":null,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102eadc926bb6c04af03c48a559dba","date":"2026-06-03","subid":"155102 - Home Equity Social","creditScore":649.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"1022e1a30b72946e9bb96f2eae863f","date":"2026-06-03","subid":"155102 - Home Equity Social","creditScore":668.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"1022050954d4735ec76c726686d4f4","date":"2026-06-03","subid":"155102 - Home Equity Social","creditScore":null,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102592299589d283263a9ccc430410","date":"2026-06-04","subid":"154984 - Home Equity","creditScore":null,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"10265d936b35d70bca14bf24ed7b80","date":"2026-06-04","subid":"154984 - Home Equity","creditScore":805.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102e3d4dad5d1d23aa1d3787697ebc","date":"2026-06-04","subid":"155102 - Home Equity Social","creditScore":676.0,"creditType":"numeric","loanType":"HELOAN","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102e3159040f4b1da359f1be234927","date":"2026-06-04","subid":"155102 - Home Equity Social","creditScore":822.0,"creditType":"numeric","loanType":"HELOC","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102ffc11e3ddf4b7b09e3747f14f79","date":"2026-06-04","subid":"155102 - Home Equity Social","creditScore":742.0,"creditType":"numeric","loanType":"HELOC","loanAmount":45000.0,"ltv":"<=60%","state":"SC","status":null,"sale":true},{"partner":"amerisave","tid":"1022af90832491f1fdb7d422fc664a","date":"2026-06-05","subid":"154984 - Home Equity","creditScore":801.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"10253e01044a41797de84895cdfd3f","date":"2026-06-05","subid":"154984 - Home Equity","creditScore":670.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102a399e1df58a22d85e7a9b369037","date":"2026-06-05","subid":"154984 - Home Equity","creditScore":796.0,"creditType":"numeric","loanType":"HELOC","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"1021aa66b9e3a21f74c0dfe71bcf23","date":"2026-06-05","subid":"154984 - Home Equity","creditScore":831.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102e28c9fe9bfa0da3a9a36db9f1d9","date":"2026-06-05","subid":"155102 - Home Equity Social","creditScore":null,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"10268ef5be3587927a8808dee26a1d","date":"2026-06-05","subid":"155102 - Home Equity Social","creditScore":716.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102abd43e1a99a9a44ac78f23e8525","date":"2026-05-01","subid":"154984 - Home Equity","creditScore":754.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102c377b024dd8b96a7b06059be018","date":"2026-05-03","subid":"154984 - Home Equity","creditScore":751.0,"creditType":"numeric","loanType":"HELOAN","loanAmount":212445.0,"ltv":"<=60%","state":"TN","status":null,"sale":true},{"partner":"amerisave","tid":"102cf78408d74fedc6a9f2c4ce96b6","date":"2026-05-05","subid":"154984 - Home Equity","creditScore":817.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102994bb67cf2b22aee2616720973e","date":"2026-05-05","subid":"154984 - Home Equity","creditScore":727.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102b6207c07b38db8a4b58e56e8ea1","date":"2026-05-08","subid":"154984 - Home Equity","creditScore":null,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"10209f1dc71c137a73ca4fccb44f08","date":"2026-05-08","subid":"154984 - Home Equity","creditScore":796.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102e76f522e2b9e313cf22979245c2","date":"2026-05-10","subid":"154984 - Home Equity","creditScore":null,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102388cc30df84e6efa6de2676f063","date":"2026-05-10","subid":"154984 - Home Equity","creditScore":757.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102ad532a402dd910890a85087ca82","date":"2026-05-11","subid":"154984 - Home Equity","creditScore":782.0,"creditType":"numeric","loanType":"HELOC","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"10273b51802af534a224ef1c00ecec","date":"2026-05-12","subid":"154984 - Home Equity","creditScore":null,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"1021da6c9ae95411d8c12268b2b7fd","date":"2026-05-12","subid":"154984 - Home Equity","creditScore":592.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102fe3f2fc6308c598ad1033c77deb","date":"2026-05-12","subid":"154984 - Home Equity","creditScore":726.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":208000.0,"ltv":"<=60%","state":"TX","status":null,"sale":true},{"partner":"amerisave","tid":"1025ab3c284445b5a08fb44ebba152","date":"2026-05-13","subid":"154984 - Home Equity","creditScore":701.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102afcad7b9ca9d7ebaa82cdc145c1","date":"2026-05-13","subid":"154984 - Home Equity","creditScore":658.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"10284a2d24acf3145e990c0e849b32","date":"2026-05-14","subid":"154984 - Home Equity","creditScore":715.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102e3e93cb6801eb9aed155bc015c5","date":"2026-05-14","subid":"155102 - Home Equity Social","creditScore":767.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102c5c1fe1d9747f13a3f13e420c4a","date":"2026-05-14","subid":"155102 - Home Equity Social","creditScore":784.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"1024f5557bee77a01e0d8a9a1892d0","date":"2026-05-15","subid":"154984 - Home Equity","creditScore":755.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102091f553ff3b3c5863bfba15efc7","date":"2026-05-15","subid":"154984 - Home Equity","creditScore":null,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"1027c8762cc64f69da8bc7c2ab4aa3","date":"2026-05-15","subid":"154984 - Home Equity","creditScore":774.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102aec5c09f1527c1035b76c68356a","date":"2026-05-15","subid":"155102 - Home Equity Social","creditScore":697.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102f7de61121bc45be5295bc9eab05","date":"2026-05-16","subid":"154984 - Home Equity","creditScore":683.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"1027aad6e4d78cb40a3144bab1f766","date":"2026-05-16","subid":"154984 - Home Equity","creditScore":794.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"1023a4f4cf365c4bb82944260012f5","date":"2026-05-16","subid":"155102 - Home Equity Social","creditScore":820.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"1027a67e5c3532928a1295574b941d","date":"2026-05-16","subid":"155102 - Home Equity Social","creditScore":null,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102a16f90624be2018d02a0b25a93d","date":"2026-05-17","subid":"154984 - Home Equity","creditScore":699.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"10295e9d0169f4023071a95e970492","date":"2026-05-19","subid":"154984 - Home Equity","creditScore":649.0,"creditType":"numeric","loanType":"HELOAN","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102d4381ca24ce08548936223664ff","date":"2026-05-19","subid":"154984 - Home Equity","creditScore":null,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102ef6eea3b659039490c754170b76","date":"2026-05-19","subid":"154984 - Home Equity","creditScore":null,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"10239da776e8566026acb77b694a4f","date":"2026-05-20","subid":"154984 - Home Equity","creditScore":637.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102bce571957f1b0f442f4f87f8b3e","date":"2026-05-20","subid":"154984 - Home Equity","creditScore":738.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"1022b6909dd122f511365be896b12e","date":"2026-05-20","subid":"154984 - Home Equity","creditScore":738.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102b862856611f4f57f0bd0d58a722","date":"2026-05-21","subid":"154984 - Home Equity","creditScore":null,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102a3343ed31b2c811fc0a1e67b6ca","date":"2026-05-21","subid":"154984 - Home Equity","creditScore":694.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102a2b1ad4328761e2693d66a90642","date":"2026-05-22","subid":"154984 - Home Equity","creditScore":null,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"10274fd257086d19dd97c84669122e","date":"2026-05-22","subid":"154984 - Home Equity","creditScore":726.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"10221eaeb8dabc9e13b0d4f9f1ff6d","date":"2026-05-22","subid":"154984 - Home Equity","creditScore":732.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"1023a719939af5f3d14179556982fa","date":"2026-05-23","subid":"154984 - Home Equity","creditScore":794.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"10249a1cb46854cd7a2f4373ac83fc","date":"2026-05-23","subid":"154984 - Home Equity","creditScore":792.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102a33a23fd6f61f8c88a77bc3145b","date":"2026-05-23","subid":"155102 - Home Equity Social","creditScore":692.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"10225ccbb612d91a9f9142ad265c89","date":"2026-05-24","subid":"154984 - Home Equity","creditScore":null,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"1021ad5284c53d4ba1dd0428651ab0","date":"2026-05-24","subid":"154984 - Home Equity","creditScore":759.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102e61638dbf6d9cbbb51fd4f140f4","date":"2026-05-25","subid":"154984 - Home Equity","creditScore":737.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102f9ac98f8a3f57f0fd1eab51f5dd","date":"2026-05-26","subid":"154984 - Home Equity","creditScore":805.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102e1286147fce3d5cd6e79d1cdc67","date":"2026-05-27","subid":"154984 - Home Equity","creditScore":855.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102b9a04f0dd5a58ae1a53c5674928","date":"2026-05-28","subid":"154984 - Home Equity","creditScore":null,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102516b75fa5116c90daa11c6ae5b1","date":"2026-05-10","subid":"Comparisons_Listicles_RH","creditScore":"Poor","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"10296934c7e84a1cf93d4b8140cd93","date":"2026-05-14","subid":"Home_Equity_SEM_Focused","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"10264fc059e85dc5a058e1472165ec","date":"2026-05-10","subid":"Comparisons_Listicles_RH","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102f571a427d7b4fd94a6e1fb6bb73","date":"2026-05-18","subid":"Home_Equity_SEM_Focused","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"10245e62481b7c186f62bb34796e3c","date":"2026-05-19","subid":"Comparisons_Listicles_RH","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102bdc3829e891b4a9268adb50c598","date":"2026-05-06","subid":"Unknown","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"10218fc06dae29f897431c04db6196","date":"2026-05-27","subid":"Home_Equity_SEM_Focused","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"1022001e6d2c803eb4179791c78bc3","date":"2026-05-08","subid":"Unknown","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102d15333999fcc0ce3a90deeb3b50","date":"2026-05-09","subid":"Unknown","creditScore":"Good","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102d79ba8d5df22a785fdb65719698","date":"2026-05-09","subid":"Unknown","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"1028eefc230f18cd05055c2b6760a9","date":"2026-05-11","subid":"Home_Equity_SEM_Focused","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"10276ee195fb368b05e839bbda7afa","date":"2026-05-23","subid":"Comparisons_Listicles_RH","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102c9d8c7425d8f5edaf1fd21f7977","date":"2026-05-07","subid":"Home_Equity_SEM_Focused","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"10206234dd3ad37360957676e07c74","date":"2026-05-06","subid":"Unknown","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102bbfb9918cbd669ca5f1b2b9049e","date":"2026-05-12","subid":"Comparisons_Listicles_RH","creditScore":"Average","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"1021616df733bb9b3cbbbd556194d3","date":"2026-05-14","subid":"Comparisons_Listicles_RH","creditScore":"Good","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"1026352c15b85d96e41c24bcd849de","date":"2026-05-16","subid":"Comparisons_Listicles_RH","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"1021b4930fd969232529c684ca18b4","date":"2026-05-15","subid":"Comparisons_Listicles_RH","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"1025768a1f8df810d481b6cd39385a","date":"2026-05-13","subid":"Comparisons_Listicles_RH","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"10212273b1b4b4fb801b1c80ce5754","date":"2026-05-03","subid":"Home_Equity_SEM_Focused","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102548bcbabe3453d3412a67fdafd5","date":"2026-05-17","subid":"Comparisons_Listicles_RH","creditScore":"Below Average","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"1023e7fc831aa7ab29daf8c46fe4cc","date":"2026-05-17","subid":"Comparisons_Listicles_RH","creditScore":"Poor","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"1025c53ab23f0e1dc012efccd1009c","date":"2026-05-11","subid":"Comparisons_Listicles_RH","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"1029555aff134cfd310e2e456281fc","date":"2026-05-07","subid":"Unknown","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102e24e0b21c4a7cf7d2e9bd22ad03","date":"2026-05-10","subid":"Comparisons_Listicles_RH","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"10233a8d2f3ae73b7b564a2ac271b4","date":"2026-05-16","subid":"1_Comparisons_Listicles_RH_Mob_Yahoo_Aol","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"1021c25f1f0d8fa240be36f4b9a492","date":"2026-05-21","subid":"Comparisons_Listicles_RH","creditScore":"Poor","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"1029f4be5b3965189704c9514992bb","date":"2026-05-22","subid":"Comparisons_Listicles_RH","creditScore":"Good","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102497ae5a784746798423673f69f5","date":"2026-05-22","subid":"Comparisons_Listicles_RH","creditScore":"Poor","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102b522a7e901a8460742d12bf53ba","date":"2026-05-08","subid":"Unknown","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"1022dcd84bc27686a5c385215ca444","date":"2026-05-02","subid":"Home_Equity_SEM_Focused","creditScore":"Good","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"1020287b13e40b4c5bc9efab69760e","date":"2026-05-16","subid":"Comparisons_Listicles_RH","creditScore":"Good","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102215cb930c7184a262acec5e80ba","date":"2026-05-30","subid":"Home_Equity_SEM_Focused","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"1022aae12697fef9630a575b71fb4c","date":"2026-05-11","subid":"Comparisons_Listicles_RH","creditScore":"Excellent","creditType":"text","loanType":"Purchase","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"1029dd2caea30f0ace332f21b37b72","date":"2026-05-21","subid":"Comparisons_Listicles_RH","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102a06dcd77571f29c2682e4f7ae47","date":"2026-05-17","subid":"Comparisons_Listicles_RH","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102dc8fefae7788aec9113f044fcb9","date":"2026-05-15","subid":"Comparisons_Listicles_RH","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"1022d58d2a55bb690ad4a8ec9b6195","date":"2026-05-20","subid":"Comparisons_Listicles_RH","creditScore":"Good","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"1023927e706fb5dc040bced6a1195b","date":"2026-05-22","subid":"Comparisons_Listicles_RH","creditScore":"Average","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"1023528d2400bbb6d9d7f529e33a0d","date":"2026-05-09","subid":"Unknown","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"10250e97e2185aa1c8b0f8006fd80d","date":"2026-05-09","subid":"Unknown","creditScore":"Good","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102952d6b5b4f4ce5e47fb2c6f5fbf","date":"2026-05-20","subid":"Comparisons_Listicles_RH","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"10269e601c598e9a49b7ab4d85e15b","date":"2026-05-16","subid":"Comparisons_Listicles_RH","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"10223ce245595da84d05e234a05039","date":"2026-05-23","subid":"Comparisons_Listicles_RH","creditScore":"Below Average","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102f8b499c2cde8180f7fb373e56f2","date":"2026-05-20","subid":"Comparisons_Listicles_RH","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102e27537e6cff73862c4cd2286310","date":"2026-05-14","subid":"Home_Equity_SEM_Focused","creditScore":"Good","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102b23065a80cb78ec9fe8bc4a0cc1","date":"2026-05-10","subid":"Comparisons_Listicles_RH","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"10273d2b8c5b2db2bad3323fc05164","date":"2026-05-10","subid":"Comparisons_Listicles_RH","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"1020cdbf9bf9608f2494b52640afc6","date":"2026-05-14","subid":"Home_Equity_SEM_Focused","creditScore":"Poor","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102739e56d35421543b1579d92c8a3","date":"2026-05-25","subid":"Home_Equity_SEM_Focused","creditScore":"Below Average","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102d4d3edf67c9aeb69c8a961c723f","date":"2026-05-19","subid":"Comparisons_Listicles_RH","creditScore":"Average","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"1025b8578bb5b11d2b46bccf0b6ace","date":"2026-05-17","subid":"Comparisons_Listicles_RH","creditScore":"Poor","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"1027fe3c5d19c52c7491ae039b521f","date":"2026-05-09","subid":"Home_Equity_SEM_Focused","creditScore":"Good","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102f12ee3a5011a0791197ed7faa77","date":"2026-05-18","subid":"Comparisons_Listicles_RH","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"10290d05cec2aef3ac31e842b469c8","date":"2026-05-12","subid":"HELOC_4174V05","creditScore":"Good","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"10212c6fc1ab11ae4976de392503c1","date":"2026-05-06","subid":"Unknown","creditScore":"Below Average","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"1021cc07804a0d9fe16480a3de1bb8","date":"2026-05-07","subid":"Unknown","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"10230e8c29ea201463c2a1a9dfacb1","date":"2026-05-14","subid":"Home_Equity_SEM_Focused","creditScore":"Good","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102922d6e6a78796c9b087313205c1","date":"2026-05-16","subid":"Comparisons_Listicles_RH","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102e3f9802740e763bff68800467cd","date":"2026-05-13","subid":"Comparisons_Listicles_RH","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102ed40696c4f9f5bf67150ce9487f","date":"2026-05-07","subid":"Unknown","creditScore":"Below Average","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102bcf4043f8f7e4babcaecef666c2","date":"2026-05-10","subid":"Comparisons_Listicles_RH","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102871d9d87058218aef96ae2c0e0b","date":"2026-05-09","subid":"Unknown","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102028d1fe5199cc07402b3ce1db23","date":"2026-05-16","subid":"Comparisons_Listicles_RH","creditScore":"Good","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"10238b917c832b54eb04234bdca448","date":"2026-05-08","subid":"Unknown","creditScore":"Good","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"1027e5264834f815e5279a955cdbce","date":"2026-05-21","subid":"Comparisons_Listicles_RH","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102877285ea0176f2bf630bc252b4b","date":"2026-05-31","subid":"Home_Equity_SEM_Focused","creditScore":"Good","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"1023134979a2e54dd23a50ef7fecb1","date":"2026-05-22","subid":"Comparisons_Listicles_RH","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102cec1f727c9efa4ad20ddc30a86c","date":"2026-05-23","subid":"Comparisons_Listicles_RH","creditScore":"Good","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102700aa23eda05d32c523aa8d65e1","date":"2026-05-17","subid":"Comparisons_Listicles_RH","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"1022fd4dd2bc8776fc5987dd6afd69","date":"2026-05-07","subid":"Unknown","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102fda6202ae9615d8550f568d5ede","date":"2026-05-06","subid":"Unknown","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102405a5d3986ccb8b4c092b70ad2c","date":"2026-05-12","subid":"Home_Equity_SEM_Focused","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102a73993eebdea263749d7277db75","date":"2026-05-11","subid":"Comparisons_Listicles_RH","creditScore":"Below Average","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102232264c7e56b9f080c3345cfbab","date":"2026-05-26","subid":"Home_Equity_SEM_Focused","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"10208d75fbca8f6a3990c2a7d5ecd0","date":"2026-05-20","subid":"Home_Equity_SEM_Focused","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102b310a5e67aa556700a4a5cf2d55","date":"2026-05-05","subid":"Home_Equity_SEM_Focused","creditScore":"Good","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"10228e5eb01aa698bad6a42cb68a57","date":"2026-05-10","subid":"Comparisons_Listicles_RH","creditScore":"Poor","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102027edddbae3ec23ab5e9ff8b451","date":"2026-05-07","subid":"Unknown","creditScore":"Good","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"10223ce245595da84d05e234a05039","date":"2026-05-24","subid":"Comparisons_Listicles_RH","creditScore":"Below Average","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"10227acf189446198bd76a9c26face","date":"2026-05-15","subid":"Comparisons_Listicles_RH","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"10207e649a36e85dc364cdbdd3fbe5","date":"2026-05-11","subid":"Home_Equity_SEM_Focused","creditScore":"Good","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"1020fd092a62675bb5ec64cf0fd84f","date":"2026-05-15","subid":"Home_Equity_SEM_Focused","creditScore":"Good","creditType":"text","loanType":"Refinance","loanAmount":50000.0,"ltv":null,"state":null,"status":null,"setup":true,"setupDate":"2026-06-11"},{"partner":"rocket","tid":"10245c9e6c9fdc1e939b215a74ea57","date":"2026-05-11","subid":"HELOC_4174V05","creditScore":"Good","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102e4b591ea76c5589f3bfdf03be3d","date":"2026-05-22","subid":"Home_Equity_SEM_Focused","creditScore":"Good","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102503cf1571ddb6239bf434a3c201","date":"2026-05-10","subid":"Comparisons_Listicles_RH","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102141dc38c22227353169df2bc6f2","date":"2026-05-13","subid":"Comparisons_Listicles_RH","creditScore":"Good","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"1026cb6a6d6110eaa89d895ba9d72e","date":"2026-05-18","subid":"Comparisons_Listicles_RH","creditScore":"Good","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"10254939584cf8989a60133f0a94b6","date":"2026-05-09","subid":"Unknown","creditScore":"Good","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102e9f2b8cb3a120498ae72e4b81fe","date":"2026-05-25","subid":"Comparisons_listicles_Homeowners","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"10205eeb210aebfc9e4c1ad1740a36","date":"2026-05-12","subid":"Comparisons_Listicles_RH","creditScore":"Good","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102d992c2673cc2b853d9c7579184a","date":"2026-05-23","subid":"Comparisons_Listicles_RH","creditScore":"Poor","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102bab6460d5427fb6a61dfb34eb99","date":"2026-05-11","subid":"Comparisons_Listicles_RH","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102b96a73a2dea1414020785fe8750","date":"2026-05-09","subid":"Unknown","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"10215bed1c8979e106316d19cc5b42","date":"2026-05-09","subid":"Home_Equity_SEM_Focused","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102d366d7a1e59c5a6ab42d002db4b","date":"2026-05-15","subid":"Comparisons_Listicles_RH","creditScore":"Average","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102ce0d69de6db6c3e7ed3ef878dd7","date":"2026-05-07","subid":"Unknown","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"1020441925173b8ac329bd2eba0b86","date":"2026-05-27","subid":"Home_Equity_SEM_Focused","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102809bf538ac0c3271f0c0a2f0085","date":"2026-05-07","subid":"Home_Equity_SEM_Focused","creditScore":"Excellent","creditType":"text","loanType":"Purchase","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"10272885b98872848c20786e9160a8","date":"2026-05-12","subid":"Comparisons_Listicles_RH","creditScore":"Good","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"1025ac1df812ec918a0db6e1728469","date":"2026-05-18","subid":"Comparisons_Listicles_RH","creditScore":"Poor","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"1022c23446913fbef020d448fc28f2","date":"2026-05-19","subid":"Comparisons_Listicles_RH","creditScore":"Average","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"10242167f03cdc13d1a8a59fa91b53","date":"2026-05-06","subid":"Unknown","creditScore":"Good","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"10226e72f65f43d99275ebf97f4dc5","date":"2026-05-13","subid":"Comparisons_Listicles_RH","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102601bd7fddc3b46c72a5873db406","date":"2026-05-08","subid":"Unknown","creditScore":"Below Average","creditType":"text","loanType":"Purchase","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102f633b07eae4dee468f4c8da3c09","date":"2026-05-09","subid":"Unknown","creditScore":"Average","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102dfc74f6a16bff81db8f2bad0365","date":"2026-05-19","subid":"1_Comparisons_Listicles_RH_Mob_Yahoo_Aol","creditScore":"Good","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"1024e7ac4f239ab675d2ed6d887376","date":"2026-05-19","subid":"Comparisons_Listicles_RH","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"1026cd7fe4bc8ebb1a37f548310b00","date":"2026-05-18","subid":"Comparisons_Listicles_RH","creditScore":"Average","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"10226998a24742cdba82b25ae0da50","date":"2026-05-18","subid":"Comparisons_Listicles_RH","creditScore":"Below Average","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102fe6fc0d516503ee2e7c16bebfc9","date":"2026-05-15","subid":"Comparisons_Listicles_RH","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102e2b6a4ca0f8addbbb6cd1ed15e3","date":"2026-05-20","subid":"Comparisons_Listicles_RH","creditScore":"Below Average","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102d7543c9446f4a994b08e1a60000","date":"2026-05-12","subid":"Comparisons_Listicles_RH","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"1025ea9f1b51cb1c3cf53ded0f7494","date":"2026-05-10","subid":"Comparisons_Listicles_RH","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102322609150e1dd87394954130f49","date":"2026-05-18","subid":"Comparisons_Listicles_RH","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102b872eb18b5a62c80017adff9b0a","date":"2026-05-09","subid":"Unknown","creditScore":"Average","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102e00bf9ed4e9270e263a8a74236b","date":"2026-05-08","subid":"Unknown","creditScore":"Below Average","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102f7ae529dd7709244a0c5abd3771","date":"2026-05-23","subid":"Home_Equity_SEM_Focused","creditScore":"Good","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102cce8d9a99a558f45828a9b1896c","date":"2026-05-21","subid":"Comparisons_Listicles_RH","creditScore":"Good","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"1026f71081156db7f31f469615bbf0","date":"2026-05-16","subid":"Home_Equity_SEM_Focused","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102e4b591ea76c5589f3bfdf03be3d","date":"2026-05-22","subid":"Home_Equity_SEM_Focused","creditScore":"Good","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102997ab46f4fb155a3b571dc97df4","date":"2026-05-18","subid":"Comparisons_Listicles_RH","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102fac4dbd0151947aa8b9f5986d78","date":"2026-05-12","subid":"Comparisons_Listicles_RH","creditScore":"Below Average","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102932efb0bc26a1dc31f399002d94","date":"2026-05-23","subid":"Comparisons_Listicles_RH","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"1021a4c301bc79543fd9e4c7d5e781","date":"2026-05-08","subid":"Unknown","creditScore":"Good","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102cdbd42d97d44accfc24f21bb7c7","date":"2026-05-14","subid":"HELOC_4174V05","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"1022ba53ea4dda6e30d633e8d297a6","date":"2026-05-23","subid":"Comparisons_Listicles_RH","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102fbe687f3687a65abc6e00aabb15","date":"2026-05-07","subid":"Unknown","creditScore":"Good","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"1025882815ab87b1082d571131c6bc","date":"2026-05-21","subid":"Comparisons_Listicles_RH","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"10296b3719bda2d795ac0d428fe806","date":"2026-05-17","subid":"Comparisons_Listicles_RH","creditScore":"Below Average","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102877285ea0176f2bf630bc252b4b","date":"2026-05-31","subid":"Home_Equity_SEM_Focused","creditScore":"Good","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102e76af5822def1539a1b3b3c7858","date":"2026-06-01","subid":"Home_Equity_SEM_Focused","creditScore":"Excellent","creditType":"text","loanType":"Purchase","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102e76af5822def1539a1b3b3c7858","date":"2026-06-01","subid":"Home_Equity_SEM_Focused","creditScore":"Good","creditType":"text","loanType":"Purchase","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"1024ec59529d1fc992cee07d38083c","date":"2026-06-02","subid":"HELOC_4203V05","creditScore":"Average","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102ea82b314d4574f9ad59485d3732","date":"2026-06-02","subid":"Home_Equity_SEM_Focused","creditScore":"Average","creditType":"text","loanType":"Purchase","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"1026fd24c6119312df377a8aebc99c","date":"2026-06-02","subid":"Home_Equity_SEM_Focused","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"10233a895ea50490504ae4d34b890a","date":"2026-06-04","subid":"Home_Equity_SEM_Focused","creditScore":"Below Average","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102a7539e2c8faa7afa4b1a1918968","date":"2026-06-04","subid":"Home_Equity_SEM_Focused","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"10218ae8dd960cc4afa45cf2f8de2f","date":"2026-06-05","subid":"Home_Equity_SEM_Focused","creditScore":"Below Average","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102c08527d542097a792df7cd9e379","date":"2026-06-05","subid":"Home_Equity_SEM_Focused","creditScore":"Good","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"naf","tid":"102aa7baf1b4304b40bfbaacd2350a","date":"2026-06-06","subid":"1235_HELOC_4190V05","creditScore":"Poor (580 - 619)","creditType":"text","loanType":null,"loanAmount":115000.0,"ltv":"54.05%","state":"MI","status":null},{"partner":"naf","tid":"102fad5d6693ef7892de3fc7da6203","date":"2026-06-05","subid":"1235_HELOC_4203V05","creditScore":"Poor (580 - 619)","creditType":"text","loanType":null,"loanAmount":775000.0,"ltv":"41.3%","state":"HI","status":null},{"partner":"naf","tid":"10224c198bac8165c17cea241abd76","date":"2026-06-05","subid":"1235_HELOC_4203V05","creditScore":"Poor (580 - 619)","creditType":"text","loanType":null,"loanAmount":900000.0,"ltv":"64.58%","state":"HI","status":null},{"partner":"naf","tid":"102b4735adfff8ad9e9697a3dcc38f","date":"2026-06-05","subid":"1235_HELOC_4203V05","creditScore":"Fair (620 - 679)","creditType":"text","loanType":null,"loanAmount":340000.0,"ltv":"44.44%","state":"NV","status":null},{"partner":"naf","tid":"10276e53cae9efe445edbbcf3faf8f","date":"2026-06-05","subid":"1235_HELOC_4203V05","creditScore":"Poor (580 - 619)","creditType":"text","loanType":null,"loanAmount":300000.0,"ltv":"33.33%","state":"UT","status":null},{"partner":"naf","tid":"1025a1aecd49e362d322d64d104290","date":"2026-06-03","subid":"1985_","creditScore":"Poor (580 - 619)","creditType":"text","loanType":null,"loanAmount":115000.0,"ltv":"45%","state":"SC","status":null},{"partner":"naf","tid":"102b5503df6a97ed769d3ef0025404","date":"2026-05-26","subid":"1251_Home_Equity_SEM_Focused","creditScore":"Fair (620 - 679)","creditType":"text","loanType":null,"loanAmount":205000.0,"ltv":"11.67%","state":"CA","status":null},{"partner":"naf","tid":"1021ed9bcb67882cfcd3b518cdae26","date":"2026-05-25","subid":"1251_Home_Equity_SEM_Focused","creditScore":"Fair (620 - 679)","creditType":"text","loanType":null,"loanAmount":200000.0,"ltv":"0%","state":"FL","status":null},{"partner":"naf","tid":"102115b49f5351629a9ad5d3ba3ff9","date":"2026-05-22","subid":"1251_Home_Equity_SEM_Focused","creditScore":"Poor (580 - 619)","creditType":"text","loanType":null,"loanAmount":220000.0,"ltv":"68.42%","state":"MN","status":null},{"partner":"naf","tid":"1021090b9583e20ebb9e51d766c625","date":"2026-05-22","subid":"1251_Home_Equity_SEM_Focused","creditScore":"Poor (580 - 619)","creditType":"text","loanType":null,"loanAmount":140000.0,"ltv":"32.73%","state":"NE","status":null},{"partner":"naf","tid":"102c2d208ca91bf69f6612373ffa98","date":"2026-05-20","subid":"1251_Home_Equity_SEM_Focused","creditScore":"Fair (620 - 679)","creditType":"text","loanType":null,"loanAmount":115000.0,"ltv":"38.27%","state":"OH","status":null},{"partner":"naf","tid":"1025c8c51b92c9cbf70bdc0e4dfcde","date":"2026-05-16","subid":"1251_Home_Equity_SEM_Focused","creditScore":"Fair (620 - 679)","creditType":"text","loanType":null,"loanAmount":163000.0,"ltv":"46.25%","state":"NE","status":null},{"partner":"naf","tid":"1027562f0cf332d9f5dd08879dfc60","date":"2026-05-15","subid":"1235_HELOC_4174V05","creditScore":"Good (680 - 719)","creditType":"text","loanType":null,"loanAmount":248000.0,"ltv":"8.73%","state":"WI","status":null},{"partner":"naf","tid":"102db29bb796a3168eef7f0465ff62","date":"2026-05-15","subid":"1251_Home_Equity_SEM_Focused","creditScore":"Fair (620 - 679)","creditType":"text","loanType":"FHA","loanAmount":286000.0,"ltv":"62.99%","state":"FL","status":null},{"partner":"naf","tid":"1028e42d2f8d126909952afa435832","date":"2026-05-13","subid":"1235_HELOC_4174V05","creditScore":"Fair (620 - 679)","creditType":"text","loanType":null,"loanAmount":900000.0,"ltv":"30.28%","state":"IL","status":null},{"partner":"naf","tid":"10239e669bccda9c0f002ce1ad83ce","date":"2026-05-13","subid":"1235_HELOC_4174V05","creditScore":"Fair (620 - 679)","creditType":"text","loanType":null,"loanAmount":114000.0,"ltv":"35.6%","state":"IL","status":null},{"partner":"naf","tid":"1025fe469fd22da11c9249509ea214","date":"2026-05-10","subid":"1235_HELOC_4174V05","creditScore":"Poor (580 - 619)","creditType":"text","loanType":"FHA","loanAmount":213000.0,"ltv":"35.31%","state":"CT","status":null},{"partner":"naf","tid":"1025e4ada7c48911aeb636f4591acc","date":"2026-05-05","subid":"1251_Home_Equity_SEM_Focused","creditScore":"Fair (620 - 679)","creditType":"text","loanType":null,"loanAmount":250000.0,"ltv":"50%","state":"IL","status":null},{"partner":"naf","tid":"10262746db15b08f083a716dd79b51","date":"2026-05-02","subid":"1251_Home_Equity_SEM_Focused","creditScore":"Fair (620 - 679)","creditType":"text","loanType":null,"loanAmount":208000.0,"ltv":"74.17%","state":"KS","status":null},{"partner":"aven","tid":"1021ac79e98c494c5d121459c93853","date":"2026-06-02","subid":"1251_Home_Equity_SEM_Focused","creditScore":512.0,"creditType":"numeric","loanType":null,"loanAmount":null,"ltv":null,"state":null,"status":"denied"},{"partner":"aven","tid":"10254df953acba2fef712140b0cb6f","date":"2026-05-12","subid":"1251_Home_Equity_SEM_Focused","creditScore":693.0,"creditType":"numeric","loanType":null,"loanAmount":50000.0,"ltv":null,"state":null,"status":"approved"},{"partner":"aven","tid":"102e6f74793d19c08ff33b789196b2","date":"2026-05-09","subid":"1251_Home_Equity_SEM_Focused","creditScore":807.0,"creditType":"numeric","loanType":null,"loanAmount":null,"ltv":null,"state":null,"status":"preQualified"},{"partner":"amerisave","tid":"102ac9425379ffb4d7b112e29e30aa","date":"2026-06-06","subid":"154984 - Home Equity","creditScore":747.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102e5ea46152de20eaf6c2ecee5e06","date":"2026-06-06","subid":"155102 - Home Equity Social","creditScore":762.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102e674b89e743a85b21bb8c4e2526","date":"2026-06-06","subid":"155102 - Home Equity Social","creditScore":757.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"1023eedc0347772c293478a70c3b3b","date":"2026-06-07","subid":"154984 - Home Equity","creditScore":762.0,"creditType":"numeric","loanType":"HELOC","loanAmount":295000.0,"ltv":"70.01-80%","state":"TX","status":null,"sale":true},{"partner":"amerisave","tid":"10236ef84265a429bd8a67cb32c021","date":"2026-06-07","subid":"154984 - Home Equity","creditScore":752.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102b7603bafee984620e7be04aeeb1","date":"2026-06-07","subid":"154984 - Home Equity","creditScore":null,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102a90f5b5e5f5cc5427a745bbcf63","date":"2026-06-07","subid":"155102 - Home Equity Social","creditScore":739.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"1025fe76b94ae4b6d3d5b4d45565cd","date":"2026-06-07","subid":"155102 - Home Equity Social","creditScore":751.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102405787e78fc159fb72f521e6974","date":"2026-06-07","subid":"155102 - Home Equity Social","creditScore":null,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102dac7f739bfc0b0be05289940240","date":"2026-06-07","subid":"155102 - Home Equity Social","creditScore":null,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"1029cd554078a10c57d6936e3dd4c6","date":"2026-06-07","subid":"155102 - Home Equity Social","creditScore":555.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"naf","tid":"10255e631acb39fa0b22f4520e1298","date":"2026-06-07","subid":"1235_HELOC_4203V05","creditScore":"Fair (620 - 679)","creditType":"text","loanType":null,"loanAmount":160000.0,"ltv":"0%","state":"GA","status":null},{"partner":"naf","tid":"10209c957adc4db2b7b958bca2ae25","date":"2026-06-07","subid":"1235_HELOC_4190V01","creditScore":"Poor (580 - 619)","creditType":"text","loanType":null,"loanAmount":175000.0,"ltv":"37.5%","state":"AL","status":null},{"partner":"naf","tid":"102cf9cb50781b5b36f192b4b5ef31","date":"2026-06-07","subid":"1235_HELOC_4203V05","creditScore":"Poor (580 - 619)","creditType":"text","loanType":null,"loanAmount":155000.0,"ltv":"45.65%","state":"TN","status":null},{"partner":"naf","tid":"1023f3e837a88c596c3022c816781b","date":"2026-06-07","subid":"1235_HELOC_4190V01","creditScore":"Poor (580 - 619)","creditType":"text","loanType":null,"loanAmount":100000.0,"ltv":"0%","state":"PA","status":null},{"partner":"naf","tid":"10290d614a15bb3d3a2f3d0156f5f2","date":"2026-06-07","subid":"1235_HELOC_4203V05","creditScore":"Poor (580 - 619)","creditType":"text","loanType":null,"loanAmount":201000.0,"ltv":"37.42%","state":"FL","status":null},{"partner":"quicken","tid":"10214a8bd1d3a409e3ac545219430b","date":"2026-05-07","subid":"1251-Home_Equity_SEM_Focused","creditScore":"Excellent","creditType":"text","loanType":"Refi Lead","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"quicken","tid":"102708d9ab6b3bc2d271a05cef7e50","date":"2026-05-08","subid":"1251-Home_Equity_SEM_Focused","creditScore":"Excellent","creditType":"text","loanType":"Refi Lead","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"quicken","tid":"102291343133290c880475a2b9d1a9","date":"2026-05-10","subid":"1251-Home_Equity_SEM_Focused","creditScore":"Good","creditType":"text","loanType":"Refi Lead","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"quicken","tid":"1020628cec2fdfcdbce0871c5c48c7","date":"2026-05-19","subid":"1251-Home_Equity_SEM_Focused","creditScore":"Average","creditType":"text","loanType":"Refi Lead","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"quicken","tid":"102072f515503691bc4d03ffc282b1","date":"2026-05-20","subid":"1251-Home_Equity_SEM_Focused","creditScore":"Average","creditType":"text","loanType":"Refi Lead","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"quicken","tid":"1029ef50d5b2291c9f97f982f43c3a","date":"2026-05-25","subid":"1251-Home_Equity_SEM_Focused","creditScore":"Good","creditType":"text","loanType":"Refi Lead","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"quicken","tid":"102e936b93e73afda314af25cffaa8","date":"2026-05-27","subid":"1251-Home_Equity_SEM_Focused","creditScore":"Good","creditType":"text","loanType":"Refi Lead","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"quicken","tid":"102913739540a0ac05791787875224","date":"2026-05-30","subid":"1251-Home_Equity_SEM_Focused","creditScore":"Average","creditType":"text","loanType":"Refi Lead","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"quicken","tid":"1029057ad22015270e0767816ba73b","date":"2026-06-02","subid":"1251-Home_Equity_SEM_Focused","creditScore":"Good","creditType":"text","loanType":"Refi Lead","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102b2c8a9d5b1074637b274f877b84","date":"2026-06-08","subid":"154984 - Home Equity","creditScore":null,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102f5bc8745d0ac19e3312dd17e961","date":"2026-06-08","subid":"154984 - Home Equity","creditScore":830.0,"creditType":"numeric","loanType":"HELOAN","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"10230edb1173b59e0dea6ac3c0ae59","date":"2026-06-08","subid":"154984 - Home Equity","creditScore":599.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"1022d073073f3cdebcd07f485e650e","date":"2026-06-08","subid":"154984 - Home Equity","creditScore":655.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102982bb71f80e748911a48b7b5f7a","date":"2026-06-08","subid":"154984 - Home Equity","creditScore":null,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"1027f7919cca8160aa429a03f052e3","date":"2026-06-08","subid":"155102 - Home Equity Social","creditScore":null,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102fa285061a6ca68979e8c17f88e3","date":"2026-06-08","subid":"155102 - Home Equity Social","creditScore":788.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"1022c91d679ba29234b9a0160bfe2e","date":"2026-06-09","subid":"154984 - Home Equity","creditScore":781.0,"creditType":"numeric","loanType":"HELOC","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"10278ed9fea101259c5d84586c089a","date":"2026-06-09","subid":"154984 - Home Equity","creditScore":758.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"1021558ec749b82a55853565e5c25a","date":"2026-06-09","subid":"154984 - Home Equity","creditScore":609.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"1029bb9c46650c361c279ad9ee68a9","date":"2026-06-09","subid":"154984 - Home Equity","creditScore":778.0,"creditType":"numeric","loanType":"HELOC","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102fabf305475bf8bab10fbf6e94df","date":"2026-06-09","subid":"154984 - Home Equity","creditScore":null,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"1020f775228c15c3a548812ffde966","date":"2026-06-09","subid":"154984 - Home Equity","creditScore":null,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102edb34118e9c05e46adf9051a899","date":"2026-06-09","subid":"154984 - Home Equity","creditScore":677.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102b56fd7537155709ad70ee45e0f7","date":"2026-06-09","subid":"154984 - Home Equity","creditScore":759.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"1020e1cc3fcb62c6ddfa01c37de85d","date":"2026-06-09","subid":"154984 - Home Equity","creditScore":546.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"1028ae120e1de2bae2f3623e363805","date":"2026-06-09","subid":"155102 - Home Equity Social","creditScore":712.0,"creditType":"numeric","loanType":"HELOC","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102978dfe34e70df5cf7296f9a7f8e","date":"2026-06-09","subid":"155102 - Home Equity Social","creditScore":706.0,"creditType":"numeric","loanType":"HELOAN","loanAmount":49487.0,"ltv":">=80.01%","state":"VA","status":null,"sale":true},{"partner":"amerisave","tid":"102d70c75ded03261f3d1c5cdab56c","date":"2026-06-09","subid":"155102 - Home Equity Social","creditScore":871.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"1021614d73d74edb1f21b6d8716fb5","date":"2026-06-09","subid":"155102 - Home Equity Social","creditScore":674.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"10238bfacf311a4273b32e09fd9a4e","date":"2026-06-09","subid":"155102 - Home Equity Social","creditScore":null,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"1027b63383dbc4535a6e706d5fc8b5","date":"2026-06-09","subid":"155102 - Home Equity Social","creditScore":null,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102edc5d2a4f7e8b0f7126d31ae95e","date":"2026-06-10","subid":"154984 - Home Equity","creditScore":null,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"1022babc4841603136276083a7cb99","date":"2026-06-10","subid":"154984 - Home Equity","creditScore":804.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"1027d3af0c71a018269814ff1efb9f","date":"2026-06-10","subid":"154984 - Home Equity","creditScore":690.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102da9ea2e7b01ade9c0deb2df8c80","date":"2026-06-10","subid":"154984 - Home Equity","creditScore":698.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102d84759223d26422b543d0787a97","date":"2026-06-10","subid":"154984 - Home Equity","creditScore":786.0,"creditType":"numeric","loanType":"HELOAN","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"1027a2612d9f5e3c0112c08a10c0fc","date":"2026-06-10","subid":"154984 - Home Equity","creditScore":null,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"10203fcc89b6295a2cbd1b73b637fc","date":"2026-06-10","subid":"154984 - Home Equity","creditScore":833.0,"creditType":"numeric","loanType":"HELOC","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"1022b712b80818aec0d81c31fd965b","date":"2026-06-10","subid":"154984 - Home Equity","creditScore":776.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102e41173d7f3beb59a28407ad3d3c","date":"2026-06-10","subid":"155102 - Home Equity Social","creditScore":658.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102e1e30ce12b59dd14314f1753ac4","date":"2026-06-10","subid":"155102 - Home Equity Social","creditScore":688.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102b68458ad89f1e639563b1e87a82","date":"2026-06-10","subid":"155102 - Home Equity Social","creditScore":null,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"1025a8915c7a266c21e5065d6bfdc9","date":"2026-06-10","subid":"155102 - Home Equity Social","creditScore":608.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"1026036a3162bf7f29cb9b02491e1b","date":"2026-06-10","subid":"155102 - Home Equity Social","creditScore":671.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":146371.0,"ltv":"<=60%","state":"MI","status":null,"sale":true},{"partner":"amerisave","tid":"102e8165948d437a581d670018fec5","date":"2026-06-10","subid":"155102 - Home Equity Social","creditScore":null,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"10269e10cf7a9e78fb6a5d6769d683","date":"2026-06-11","subid":"154984 - Home Equity","creditScore":737.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"1026a3841a61743ca521224952c014","date":"2026-06-11","subid":"154984 - Home Equity","creditScore":748.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":50102.0,"ltv":"<=60%","state":"FL","status":null,"sale":true},{"partner":"amerisave","tid":"102578a9024172e63e3211f3f5a345","date":"2026-06-11","subid":"154984 - Home Equity","creditScore":788.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102f77b01d0df488fe8334f55402af","date":"2026-06-11","subid":"154984 - Home Equity","creditScore":664.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102e8003b30b5b0e7bd0c60e4d8eef","date":"2026-06-11","subid":"154984 - Home Equity","creditScore":null,"creditType":"numeric","loanType":"REFINANCE","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102ce394908b57020b1357c5bb7568","date":"2026-06-11","subid":"154984 - Home Equity","creditScore":770.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102d7fa018ae014d5e9aa9a6dcceb5","date":"2026-06-11","subid":"155102 - Home Equity Social","creditScore":null,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"1023cdc1bd07bf0c3165bb4c725ad6","date":"2026-06-11","subid":"155102 - Home Equity Social","creditScore":null,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"10232bec7f19eb99268e827ed8ff29","date":"2026-06-11","subid":"155102 - Home Equity Social","creditScore":666.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102e53394d1aeb587aed6a13b3b1a2","date":"2026-06-11","subid":"155102 - Home Equity Social","creditScore":726.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102be625bfc3c30c1dd5e30764da02","date":"2026-06-11","subid":"155102 - Home Equity Social","creditScore":741.0,"creditType":"numeric","loanType":"HELOAN","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102c0a97e7a8d6f66b083f986a3bc9","date":"2026-06-11","subid":"155102 - Home Equity Social","creditScore":798.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102974f646f31dad9307fafe46dc2c","date":"2026-06-11","subid":"155102 - Home Equity Social","creditScore":725.0,"creditType":"numeric","loanType":"HELOC","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102d074767a24ec424bbf3d41ca09b","date":"2026-06-11","subid":"155102 - Home Equity Social","creditScore":null,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"1025f9d19766f05c17831985de6f8a","date":"2026-06-11","subid":"155102 - Home Equity Social","creditScore":661.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"1026e6b9b5bd36598846cb95ece83d","date":"2026-06-11","subid":"155102 - Home Equity Social","creditScore":605.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102ca285034f7b2e51cb61e1489625","date":"2026-06-12","subid":"154984 - Home Equity","creditScore":813.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"1020748812b1b7486ba1397c6492ae","date":"2026-06-12","subid":"154984 - Home Equity","creditScore":752.0,"creditType":"numeric","loanType":"HELOC","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"10267336b66c56b7f85e1b5bb2f558","date":"2026-06-12","subid":"154984 - Home Equity","creditScore":638.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"10205e883a6e5b3530be3df3d08cb6","date":"2026-06-12","subid":"154984 - Home Equity","creditScore":669.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"10246dd01096534965abbb9e6f91fe","date":"2026-06-12","subid":"154984 - Home Equity","creditScore":650.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102addd2390cd4ddedad66a22f7bd7","date":"2026-06-12","subid":"154984 - Home Equity","creditScore":null,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102e2dd49171056a74548c7716be29","date":"2026-06-12","subid":"154984 - Home Equity","creditScore":669.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102f318befbba89246a70d8e810d4b","date":"2026-06-12","subid":"154984 - Home Equity","creditScore":447.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"1025226dc5ffdc72ec48bf1afa0599","date":"2026-06-12","subid":"155102 - Home Equity Social","creditScore":null,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102cabc8ef051baf98dbb05cac1eab","date":"2026-06-12","subid":"155102 - Home Equity Social","creditScore":679.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"10277b704d560e426366827419be8c","date":"2026-06-12","subid":"155102 - Home Equity Social","creditScore":630.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102355121323d71962746477ad6de7","date":"2026-06-12","subid":"155102 - Home Equity Social","creditScore":699.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102f9a962c9e63a9203eb677fc06bb","date":"2026-06-12","subid":"155102 - Home Equity Social","creditScore":null,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"1029eec93a931fa8d87476bd577637","date":"2026-06-12","subid":"155102 - Home Equity Social","creditScore":656.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"10244ab1b74985d36afd7fe1c43344","date":"2026-06-12","subid":"155102 - Home Equity Social","creditScore":675.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102493592358844c0029d3370233b5","date":"2026-06-12","subid":"155102 - Home Equity Social","creditScore":614.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102db269ae5888adc3f8c30d2741a1","date":"2026-06-12","subid":"155102 - Home Equity Social","creditScore":740.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102a1f4634f83f177f2fc28314952c","date":"2026-06-12","subid":"155102 - Home Equity Social","creditScore":630.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"1022f69dbd5448a461723ece09245d","date":"2026-06-13","subid":"154984 - Home Equity","creditScore":792.0,"creditType":"numeric","loanType":"HELOC","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102f0cd0c6708e5834616b9bb524b0","date":"2026-06-13","subid":"154984 - Home Equity","creditScore":754.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102f9363aab0a0e58ecefd611058e1","date":"2026-06-13","subid":"154984 - Home Equity","creditScore":734.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102b42166276da41d060b2d8059c7a","date":"2026-06-13","subid":"154984 - Home Equity","creditScore":795.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102d01e46a571b6e6dcbf0ca5e26b0","date":"2026-06-13","subid":"154984 - Home Equity","creditScore":null,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102b759f94a5ef8cacfa68767443e2","date":"2026-06-13","subid":"155102 - Home Equity Social","creditScore":782.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102f9fb5fc6848b27c1f701a678b54","date":"2026-06-13","subid":"155102 - Home Equity Social","creditScore":678.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102c841646d21392bbcff13eb24ce8","date":"2026-06-13","subid":"155102 - Home Equity Social","creditScore":740.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102a08b63b67692e3735b64aa65e13","date":"2026-06-13","subid":"155102 - Home Equity Social","creditScore":658.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102f790d277bc30b74067b57d0ae3c","date":"2026-06-13","subid":"155102 - Home Equity Social","creditScore":758.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"102450abf0d3a5bcf2af726c6ac9ae","date":"2026-06-13","subid":"155102 - Home Equity Social","creditScore":777.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"10284189cc7c1312e535c47c90a247","date":"2026-06-13","subid":"155102 - Home Equity Social","creditScore":739.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"10274338585c859069686a90e2a1cf","date":"2026-06-13","subid":"155102 - Home Equity Social","creditScore":616.0,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"amerisave","tid":"10229a60f5fedf630a96d094f7eb0c","date":"2026-06-13","subid":"155102 - Home Equity Social","creditScore":null,"creditType":"numeric","loanType":"CASHOUT","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"naf","tid":"10219eb3c76db7122771d6a1ddc95a","date":"2026-06-13","subid":"2251_OpenAI_Home_Equity_Loans","creditScore":"Good (680 - 719)","creditType":"text","loanType":null,"loanAmount":450000.0,"ltv":"57.69%","state":"CA","status":null},{"partner":"naf","tid":"102718c401f31fc9a36be66a9dd9a6","date":"2026-06-13","subid":"1235_HELOC_4190V01","creditScore":"Poor (580 - 619)","creditType":"text","loanType":null,"loanAmount":178000.0,"ltv":"52.08%","state":"AR","status":null},{"partner":"naf","tid":"102e8c317ffe9390e629fd78f5a8e0","date":"2026-06-13","subid":"1235_HELOC_4190V01","creditScore":"Fair (620 - 679)","creditType":"text","loanType":null,"loanAmount":109000.0,"ltv":"43.41%","state":"SC","status":null},{"partner":"naf","tid":"102f53c23a2ac783bd8485d7dd0368","date":"2026-06-13","subid":"1235_HELOC_4190V01","creditScore":"Good (680 - 719)","creditType":"text","loanType":null,"loanAmount":174000.0,"ltv":"74.5%","state":"OK","status":null},{"partner":"naf","tid":"1026a19404a3edca9357d5c5b970ef","date":"2026-06-13","subid":"1251_Home_Equity_SEM_Focused","creditScore":"Excellent (720+)","creditType":"text","loanType":null,"loanAmount":810000.0,"ltv":"46%","state":"GA","status":null},{"partner":"naf","tid":"102b87866551b6eb051651c842d271","date":"2026-06-13","subid":"1235_HELOC_4190V01","creditScore":"Poor (580 - 619)","creditType":"text","loanType":null,"loanAmount":137500.0,"ltv":"67.37%","state":"NC","status":null},{"partner":"naf","tid":"102ef19498a0e8faddfd8a47640d99","date":"2026-06-13","subid":"1235_HELOC_4264V02","creditScore":"Fair (620 - 679)","creditType":"text","loanType":null,"loanAmount":240000.0,"ltv":"67.86%","state":"MD","status":null},{"partner":"naf","tid":"102ae3834432014e69689dbb5d700f","date":"2026-06-12","subid":"1235_HELOC_4190V01","creditScore":"Fair (620 - 679)","creditType":"text","loanType":null,"loanAmount":100000.0,"ltv":"0%","state":"MI","status":null},{"partner":"naf","tid":"10295881c169f860d97f23161e09e2","date":"2026-06-11","subid":"1235_HELOC_4190V01","creditScore":"Poor (580 - 619)","creditType":"text","loanType":null,"loanAmount":575000.0,"ltv":"40.74%","state":"FL","status":null},{"partner":"naf","tid":"102cce228906c21b914320ecb04c5a","date":"2026-06-11","subid":"1235_HELOC_4190V01","creditScore":"Fair (620 - 679)","creditType":"text","loanType":null,"loanAmount":200000.0,"ltv":"16.67%","state":"IL","status":null},{"partner":"naf","tid":"1029ccffdc0eddc4757965a814f235","date":"2026-06-09","subid":"1235_HELOC_4264V07","creditScore":"Poor (580 - 619)","creditType":"text","loanType":null,"loanAmount":111000.0,"ltv":"0.99%","state":"CT","status":null},{"partner":"naf","tid":"1026399d3f14a179744dde3f88fa28","date":"2026-06-09","subid":"1251_Home_Equity_SEM_Focused","creditScore":"Good (680 - 719)","creditType":"text","loanType":null,"loanAmount":340000.0,"ltv":"78.95%","state":"GA","status":null},{"partner":"naf","tid":"102edc286b9fef81528b564c7d1aa6","date":"2026-06-09","subid":"1235_HELOC_4190V01","creditScore":"Fair (620 - 679)","creditType":"text","loanType":null,"loanAmount":150000.0,"ltv":"0%","state":"MO","status":null},{"partner":"naf","tid":"102a398111e1dd7c4373ee243bb3ea","date":"2026-06-09","subid":"1235_HELOC_4190V01","creditScore":"Fair (620 - 679)","creditType":"text","loanType":null,"loanAmount":175000.0,"ltv":"35.71%","state":"PA","status":null},{"partner":"naf","tid":"102cf76899f9ffc3801c60aadfd8a0","date":"2026-06-08","subid":"1235_HELOC_4190V01","creditScore":"Fair (620 - 679)","creditType":"text","loanType":null,"loanAmount":2500000.0,"ltv":"0%","state":"OK","status":null},{"partner":"naf","tid":"102e950123b8a95a83e937cd308d8e","date":"2026-06-08","subid":"1235_HELOC_4190V01","creditScore":"Poor (580 - 619)","creditType":"text","loanType":null,"loanAmount":100000.0,"ltv":"39.29%","state":"AL","status":null},{"partner":"naf","tid":"10205b44e9b89865bf076fc2e86826","date":"2026-06-08","subid":"1251_Home_Equity_SEM_Focused","creditScore":"Fair (620 - 679)","creditType":"text","loanType":null,"loanAmount":439000.0,"ltv":"42.8%","state":"CA","status":null},{"partner":"naf","tid":"102433a98c68f2b6c9ecc85fe6a8fc","date":"2026-06-08","subid":"1235_HELOC_4190V01","creditScore":"Fair (620 - 679)","creditType":"text","loanType":null,"loanAmount":260000.0,"ltv":"46.15%","state":"FL","status":null},{"partner":"aven","tid":"102ca4d741adac87465192f19c4f04","date":"2026-06-09","subid":"1251_Home_Equity_SEM_Focused","creditScore":685.0,"creditType":"numeric","loanType":null,"loanAmount":null,"ltv":null,"state":null,"status":"denied"},{"partner":"quicken","tid":"1025cc08ce15cbe0565b13dd597a48","date":"2026-06-08","subid":"1251-Home_Equity_SEM_Focused","creditScore":"Average","creditType":"text","loanType":"Refi Lead","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"quicken","tid":"102fe8e69170dbd3d2728b99193de6","date":"2026-06-09","subid":"1251-Home_Equity_SEM_Focused","creditScore":"Excellent","creditType":"text","loanType":"Refi Lead","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"quicken","tid":"102334a41a1e9e77b9684fb7a3d5b4","date":"2026-06-10","subid":"1251-Home_Equity_SEM_Focused","creditScore":"Good","creditType":"text","loanType":"Refi Lead","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102fae6ebce55060b902667de679b3","date":"2026-06-13","subid":"Home_Equity_SEM_Focused","creditScore":"Good","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102ef16d09f01e70c3b3c37e760924","date":"2026-06-11","subid":"Home_Equity_SEM_Focused","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":150000.0,"ltv":null,"state":null,"status":null,"setup":true,"setupDate":"2026-06-11"},{"partner":"rocket","tid":"10266e02798c73500ce093f7106d43","date":"2026-06-10","subid":"Home_Equity_SEM_Focused","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"10234ccbb0040c6bbecaec551f4620","date":"2026-06-09","subid":"Home_Equity_SEM_Focused","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"10226e8ea612edbce8756c2af10929","date":"2026-06-08","subid":"Home_Equity_SEM_Focused","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"naf","tid":"10258fe07f277640ddcd4fdf2ce1bc","date":"2026-06-20","subid":"1235_HELOC_4190V01","creditScore":"Poor (580 - 619)","creditType":"text","loanType":null,"loanAmount":250000.0,"ltv":"53.33%","state":"FL","status":null},{"partner":"naf","tid":"102d79b065e7e2f32896861a1a001c","date":"2026-06-20","subid":"1235_HELOC_4190V01","creditScore":"Poor (580 - 619)","creditType":"text","loanType":null,"loanAmount":100000.0,"ltv":"0%","state":"KS","status":null},{"partner":"naf","tid":"102e419d0e9a4c3d3a5514a5feca89","date":"2026-06-20","subid":"1235_HELOC_4190V01","creditScore":"Fair (620 - 679)","creditType":"text","loanType":null,"loanAmount":175000.0,"ltv":"48.08%","state":"IL","status":null},{"partner":"naf","tid":"10292fdaf4ab92836b7ba2e11f97e0","date":"2026-06-20","subid":"1235_HELOC_4190V01","creditScore":"Fair (620 - 679)","creditType":"text","loanType":null,"loanAmount":475000.0,"ltv":"64%","state":"WA","status":null},{"partner":"naf","tid":"10238af07ec96f14fe4b59140f6619","date":"2026-06-20","subid":"1235_HELOC_4190V01","creditScore":"Poor (580 - 619)","creditType":"text","loanType":null,"loanAmount":125000.0,"ltv":"57.14%","state":"NE","status":null},{"partner":"naf","tid":"10202ec4801162c9c2e82e6f3b0631","date":"2026-06-20","subid":"1235_HELOC_4190V01","creditScore":"Fair (620 - 679)","creditType":"text","loanType":null,"loanAmount":200000.0,"ltv":"50%","state":"IL","status":null},{"partner":"naf","tid":"1020a953f3cb730a6d1c22c6c3a9eb","date":"2026-06-20","subid":"1235_HELOC_4190V01","creditScore":"Poor (580 - 619)","creditType":"text","loanType":null,"loanAmount":190000.0,"ltv":"31.67%","state":"CA","status":null},{"partner":"naf","tid":"102c0133d69000f302ac81bd99b553","date":"2026-06-20","subid":"1235_HELOC_4190V01","creditScore":"Poor (580 - 619)","creditType":"text","loanType":null,"loanAmount":447000.0,"ltv":"78.98%","state":"GA","status":null},{"partner":"naf","tid":"1029766bea45060605d18e4e10053b","date":"2026-06-20","subid":"1235_HELOC_4190V01","creditScore":"Poor (580 - 619)","creditType":"text","loanType":null,"loanAmount":120000.0,"ltv":"43.75%","state":"IN","status":null},{"partner":"naf","tid":"102a617c38be3a04653ce61813ee40","date":"2026-06-20","subid":"1235_HELOC_4190V01","creditScore":"Poor (580 - 619)","creditType":"text","loanType":null,"loanAmount":142000.0,"ltv":"52.05%","state":"WI","status":null},{"partner":"naf","tid":"102f41920e2d809c19986bd5534177","date":"2026-06-20","subid":"1235_HELOC_4190V01","creditScore":"Fair (620 - 679)","creditType":"text","loanType":null,"loanAmount":100000.0,"ltv":"0%","state":"WI","status":null},{"partner":"naf","tid":"102494b8a9d0ccb921f30000bc9b60","date":"2026-06-20","subid":"1235_HELOC_4190V01","creditScore":"Poor (580 - 619)","creditType":"text","loanType":null,"loanAmount":228500.0,"ltv":"66.11%","state":"AL","status":null},{"partner":"naf","tid":"102500da5d6e4f6dfe49b184b85bd8","date":"2026-06-19","subid":"1235_HELOC_4190V01","creditScore":"Poor (580 - 619)","creditType":"text","loanType":null,"loanAmount":300000.0,"ltv":"0%","state":"TN","status":null},{"partner":"naf","tid":"10237fb2c6bc3a4dfe87bed26ecc60","date":"2026-06-19","subid":"1235_HELOC_4190V01","creditScore":"Fair (620 - 679)","creditType":"text","loanType":null,"loanAmount":175000.0,"ltv":"4.58%","state":"CT","status":null},{"partner":"naf","tid":"102b570e6784ae4fe46d2a52a5aebd","date":"2026-06-19","subid":"1235_HELOC_4190V01","creditScore":"Fair (620 - 679)","creditType":"text","loanType":null,"loanAmount":150000.0,"ltv":"20%","state":"OH","status":null},{"partner":"naf","tid":"102cdc6ed0bc6754fbc0f6eca92d3f","date":"2026-06-19","subid":"1235_HELOC_4190V01","creditScore":"Fair (620 - 679)","creditType":"text","loanType":null,"loanAmount":165000.0,"ltv":"47.33%","state":"OH","status":null},{"partner":"naf","tid":"1022a0fc664a2a38660f95476d7a2a","date":"2026-06-18","subid":"1235_HELOC_4190V01","creditScore":"Poor (580 - 619)","creditType":"text","loanType":null,"loanAmount":200000.0,"ltv":"0%","state":"UT","status":null},{"partner":"naf","tid":"102caf1b1cdbdb88186e1aa12b9210","date":"2026-06-18","subid":"1235_HELOC_4190V01","creditScore":"Poor (580 - 619)","creditType":"text","loanType":null,"loanAmount":175000.0,"ltv":"41.67%","state":"MO","status":null},{"partner":"naf","tid":"102f23e1a433cb8618c319ee4724d7","date":"2026-06-18","subid":"1235_HELOC_4190V01","creditScore":"Fair (620 - 679)","creditType":"text","loanType":null,"loanAmount":150000.0,"ltv":"40%","state":"OH","status":null},{"partner":"naf","tid":"10298744514f89ea1912fc5395c694","date":"2026-06-18","subid":"1235_HELOC_4190V01","creditScore":"Poor (580 - 619)","creditType":"text","loanType":null,"loanAmount":318000.0,"ltv":"38.21%","state":"NH","status":null},{"partner":"naf","tid":"1029ba684c5c6914afb34135b1840b","date":"2026-06-17","subid":"1235_HELOC_4190V01","creditScore":"Fair (620 - 679)","creditType":"text","loanType":null,"loanAmount":155000.0,"ltv":"31.43%","state":"MS","status":null},{"partner":"naf","tid":"102041d36f6ca356646fcd3277a36f","date":"2026-06-17","subid":"1235_HELOC_4190V01","creditScore":"Poor (580 - 619)","creditType":"text","loanType":"FHA","loanAmount":430000.0,"ltv":"37.5%","state":"CA","status":null},{"partner":"naf","tid":"102c0a6746a03b85f94951bd36671b","date":"2026-06-17","subid":"1235_HELOC_4190V01","creditScore":"Poor (580 - 619)","creditType":"text","loanType":null,"loanAmount":617000.0,"ltv":"67.75%","state":"CA","status":null},{"partner":"naf","tid":"102a02bd0ce62e398cfcaf39acd530","date":"2026-06-17","subid":"1235_HELOC_4190V01","creditScore":"Fair (620 - 679)","creditType":"text","loanType":null,"loanAmount":180000.0,"ltv":"53.85%","state":"KY","status":null},{"partner":"naf","tid":"102927fc7d98de34a81786612a35a8","date":"2026-06-17","subid":"1251_Home_Equity_SEM_Focused","creditScore":"Fair (620 - 679)","creditType":"text","loanType":null,"loanAmount":100000.0,"ltv":"0%","state":"IL","status":null},{"partner":"naf","tid":"10262bc87f920edce007145456b19a","date":"2026-06-17","subid":"1251_Home_Equity_SEM_Focused","creditScore":"Fair (620 - 679)","creditType":"text","loanType":null,"loanAmount":239000.0,"ltv":"56.49%","state":"IL","status":null},{"partner":"naf","tid":"102288f7565b2ac65d39ffa1e7b281","date":"2026-06-17","subid":"1235_HELOC_4190V01","creditScore":"Fair (620 - 679)","creditType":"text","loanType":null,"loanAmount":365000.0,"ltv":"38.82%","state":"MI","status":null},{"partner":"naf","tid":"1028bfbbc15b4bb5386e1699c995b5","date":"2026-06-17","subid":"1235_HELOC_4190V01","creditScore":"Poor (580 - 619)","creditType":"text","loanType":null,"loanAmount":195000.0,"ltv":"45.95%","state":"FL","status":null},{"partner":"naf","tid":"102b15c5595313f32b71359f9aed9b","date":"2026-06-16","subid":"1235_HELOC_4190V01","creditScore":"Fair (620 - 679)","creditType":"text","loanType":null,"loanAmount":150000.0,"ltv":"42.86%","state":"LA","status":null},{"partner":"naf","tid":"1028088eec8e598d72741399393bb9","date":"2026-06-16","subid":"1235_HELOC_4190V01","creditScore":"Poor (580 - 619)","creditType":"text","loanType":null,"loanAmount":335000.0,"ltv":"52%","state":"IL","status":null},{"partner":"naf","tid":"102085539e295796a4f7147d4118a6","date":"2026-06-16","subid":"1235_HELOC_4190V01","creditScore":"Poor (580 - 619)","creditType":"text","loanType":null,"loanAmount":145000.0,"ltv":"53.33%","state":"OK","status":null},{"partner":"naf","tid":"1025e763274a5a46b8443073ad930e","date":"2026-06-16","subid":"1235_HELOC_4190V01","creditScore":"Fair (620 - 679)","creditType":"text","loanType":null,"loanAmount":150000.0,"ltv":"14.29%","state":"PA","status":null},{"partner":"naf","tid":"1026c6d8b89036f2e216f85db029c6","date":"2026-06-16","subid":"1235_HELOC_4190V01","creditScore":"Fair (620 - 679)","creditType":"text","loanType":null,"loanAmount":250000.0,"ltv":"0%","state":"CA","status":null},{"partner":"naf","tid":"102a56383b00633517afbcad339333","date":"2026-06-16","subid":"1235_HELOC_4190V01","creditScore":"Fair (620 - 679)","creditType":"text","loanType":null,"loanAmount":164000.0,"ltv":"47.6%","state":"FL","status":null},{"partner":"naf","tid":"1029c79a27d95352831c0492a7428d","date":"2026-06-16","subid":"1235_HELOC_4190V01","creditScore":"Fair (620 - 679)","creditType":"text","loanType":null,"loanAmount":126000.0,"ltv":"76.8%","state":"WI","status":null},{"partner":"naf","tid":"1022b788b74706cce68769f7dd1e37","date":"2026-06-16","subid":"1235_HELOC_4190V01","creditScore":"Fair (620 - 679)","creditType":"text","loanType":null,"loanAmount":225000.0,"ltv":"0%","state":"HI","status":null},{"partner":"naf","tid":"1022eedc23e3b78cfdaa8972d87ee4","date":"2026-06-15","subid":"1235_HELOC_4190V01","creditScore":"Fair (620 - 679)","creditType":"text","loanType":null,"loanAmount":152000.0,"ltv":"32%","state":"GA","status":null},{"partner":"naf","tid":"1020efb8d31efc4abb26c3f30ac5b8","date":"2026-06-15","subid":"2251_OpenAI_Home_Equity_Loans","creditScore":"Fair (620 - 679)","creditType":"text","loanType":null,"loanAmount":395000.0,"ltv":"63.16%","state":"CA","status":null},{"partner":"naf","tid":"102bb26a0b14df1dc2791deffeecd7","date":"2026-06-15","subid":"1235_HELOC_4190V01","creditScore":"Fair (620 - 679)","creditType":"text","loanType":null,"loanAmount":300000.0,"ltv":"21.62%","state":"ID","status":null},{"partner":"naf","tid":"1025908e6a111cbd8641ec9c9ea819","date":"2026-06-15","subid":"1235_HELOC_4190V01","creditScore":"Poor (580 - 619)","creditType":"text","loanType":null,"loanAmount":315000.0,"ltv":"50%","state":"DC","status":null},{"partner":"naf","tid":"102af93a4f64813e11bd04fbb8290f","date":"2026-06-15","subid":"1235_HELOC_4190V01","creditScore":"Poor (580 - 619)","creditType":"text","loanType":"FHA","loanAmount":260000.0,"ltv":"28.33%","state":"TN","status":null,"sale":true},{"partner":"naf","tid":"102e6e9fd73813af1f8243c4439948","date":"2026-06-15","subid":"1235_HELOC_4190V01","creditScore":"Poor (580 - 619)","creditType":"text","loanType":null,"loanAmount":213000.0,"ltv":"61.09%","state":"IN","status":null},{"partner":"naf","tid":"10282bba42a28862b653c8b4e6535c","date":"2026-06-15","subid":"1235_HELOC_4190V01","creditScore":"Poor (580 - 619)","creditType":"text","loanType":null,"loanAmount":700000.0,"ltv":"42.31%","state":"HI","status":null},{"partner":"naf","tid":"1021bf3df26b15a755f6021b2b7197","date":"2026-06-15","subid":"1235_HELOC_4190V01","creditScore":"Poor (580 - 619)","creditType":"text","loanType":null,"loanAmount":150000.0,"ltv":"0%","state":"OK","status":null},{"partner":"naf","tid":"102628f980dda866de5cb2f982143e","date":"2026-06-14","subid":"1235_HELOC_4190V01","creditScore":"Poor (580 - 619)","creditType":"text","loanType":null,"loanAmount":520000.0,"ltv":"47.88%","state":"CA","status":null},{"partner":"naf","tid":"102716c9bf75186f69a063ec3f123d","date":"2026-06-14","subid":"1235_HELOC_4190V01","creditScore":"Fair (620 - 679)","creditType":"text","loanType":null,"loanAmount":100000.0,"ltv":"0%","state":"WV","status":null},{"partner":"naf","tid":"102c8143ead604db6e5fb6482c45d3","date":"2026-06-14","subid":"1235_HELOC_4190V01","creditScore":"Fair (620 - 679)","creditType":"text","loanType":null,"loanAmount":100000.0,"ltv":"0%","state":"RI","status":null},{"partner":"naf","tid":"102a5535c9b740204d3695e53b9bfb","date":"2026-06-14","subid":"1235_HELOC_4190V01","creditScore":"Fair (620 - 679)","creditType":"text","loanType":null,"loanAmount":184000.0,"ltv":"4%","state":"MA","status":null},{"partner":"amerisave","tid":"102b475a5db7e23d8d89233193ab6b","date":"2026-06-14","subid":"154984 - Home Equity","creditScore":804.0,"creditType":"numeric","loanType":null,"loanAmount":101705.0,"ltv":"<=60%","state":"FL","status":null,"sale":true},{"partner":"amerisave","tid":"102ace5a47e8785cb2e6bc7498f8d4","date":"2026-06-21","subid":"154984 - Home Equity","creditScore":808.0,"creditType":"numeric","loanType":null,"loanAmount":274720.0,"ltv":"<=60%","state":"OH","status":null,"sale":true},{"partner":"amerisave","tid":"102250b8300b480034be64d78a3aa8","date":"2026-06-15","subid":"155102 - Home Equity Social","creditScore":640.0,"creditType":"numeric","loanType":null,"loanAmount":54000.0,"ltv":"<=60%","state":"NJ","status":null,"sale":true},{"partner":"amerisave","tid":"102a9b3e67ca5d0b7f2d3527045df7","date":"2026-06-16","subid":"155102 - Home Equity Social","creditScore":635.0,"creditType":"numeric","loanType":null,"loanAmount":60200.0,"ltv":"<=60%","state":"IA","status":null,"sale":true},{"partner":"amerisave","tid":"10230c3442ad3df32b2056a2ce5044","date":"2026-06-20","subid":"155102 - Home Equity Social","creditScore":602.0,"creditType":"numeric","loanType":null,"loanAmount":132000.0,"ltv":"<=60%","state":"MI","status":null,"sale":true},{"partner":"amerisave","tid":"10259c27008e4a4801df51d9dc89ad","date":"2026-06-20","subid":"155102 - Home Equity Social","creditScore":807.0,"creditType":"numeric","loanType":null,"loanAmount":66664.0,"ltv":"<=60%","state":"FL","status":null,"sale":true},{"partner":"amerisave","tid":"Call-in Tracking","date":"2026-06-05","subid":"155103 - Call in tracking","creditScore":702.0,"creditType":"numeric","loanType":null,"loanAmount":131000.0,"ltv":"70.01-80%","state":"OH","status":null,"sale":true},{"partner":"amerisave","tid":"Call-in Tracking","date":"2026-06-01","subid":"5199 - Call-in Tracking","creditScore":727.0,"creditType":"numeric","loanType":null,"loanAmount":139787.0,"ltv":"<=60%","state":"MN","status":null,"sale":true},{"partner":"rocket","tid":"102a0a8d72096b32d825010a03d633","date":"2026-06-15","subid":"Home_Equity_SEM_Focused","creditScore":"Good","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102d2d27f1cce515ee96e9ccce6a2b","date":"2026-06-15","subid":"Home_Equity_SEM_Focused","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102b9970d4f2b89cac272d2c0ef3e9","date":"2026-06-15","subid":"Home_Equity_SEM_Focused","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102448a7e64885330acf49a01e9ff7","date":"2026-06-16","subid":"Home_Equity_SEM_Focused","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"1026768a9c5944b1baab8e97a4e164","date":"2026-06-16","subid":"Home_Equity_SEM_Focused","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102b0f89585b2f83f5da0b80d67b2f","date":"2026-06-16","subid":"Home_Equity_SEM_Focused","creditScore":"Excellent","creditType":"text","loanType":"Purchase","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"1020ce1b46e2fc8707b0d692ec0d19","date":"2026-06-16","subid":"Home_Equity_SEM_Focused","creditScore":"Average","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"1029199154e2076ee00a30df3063dd","date":"2026-06-16","subid":"Home_Equity_SEM_Focused","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102ddf215486295b0062331f0a63ba","date":"2026-06-16","subid":"Home_Equity_SEM_Focused","creditScore":"Poor","creditType":"text","loanType":"Purchase","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"1025c8b25e2bbc552424806d27d414","date":"2026-06-16","subid":"Home_Equity_SEM_Focused","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"10201a1539b832d02e0f86367d8ca5","date":"2026-06-16","subid":"Home_Equity_SEM_Focused","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"10250052ee5b949cdd0c3b1c0d92a0","date":"2026-06-17","subid":"Home_Equity_SEM_Focused","creditScore":"Good","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102e86f332628beb4b0090b1f413b5","date":"2026-06-17","subid":"Home_Equity_SEM_Focused","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102b3a4053bf4f8270bffc8f2d6718","date":"2026-06-17","subid":"Home_Equity_SEM_Focused","creditScore":"Average","creditType":"text","loanType":"Purchase","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"1022774e93f6fd57f6848708141bee","date":"2026-06-17","subid":"Home_Equity_SEM_Focused","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102b99a7cdffd043374ea2e3841ac7","date":"2026-06-17","subid":"Home_Equity_SEM_Focused","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"1028ac64f7b461494816843fb3899f","date":"2026-06-17","subid":"Home_Equity_SEM_Focused","creditScore":"Excellent","creditType":"text","loanType":"Purchase","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102c94389c0d2fba9eea9e55ae282d","date":"2026-06-17","subid":"Home_Equity_SEM_Focused","creditScore":"Good","creditType":"text","loanType":"Purchase","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"1022a8d77a7deaaa76fa866a56eebe","date":"2026-06-17","subid":"OpenAI_Home_Equity_Loans","creditScore":"Excellent","creditType":"text","loanType":"Purchase","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"10232bf015ef1ba0f3e54519b27993","date":"2026-06-17","subid":"Home_Equity_SEM_Focused","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102fb2aa294906a385cbcafb17be8f","date":"2026-06-17","subid":"HELOC_4190V01","creditScore":"Good","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"1028bf8880fbd0adfd3d723cab4303","date":"2026-06-17","subid":"Home_Equity_SEM_Focused","creditScore":"Good","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102236f7db02b43c08f6c85702d9a1","date":"2026-06-18","subid":"HELOC_4190V01","creditScore":"Good","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"10280f74a25fd742e4accda888c0bd","date":"2026-06-18","subid":"Home_Equity_SEM_Focused","creditScore":"Poor","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102b295e6d1983641c0d5632321441","date":"2026-06-18","subid":"Home_Equity_SEM_Focused","creditScore":"Good","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"1028bbb7679ba9064dcb10ccee1144","date":"2026-06-18","subid":"Home_Equity_SEM_Focused","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102a633006d36ac8d2e15250197efe","date":"2026-06-18","subid":"HELOC_4341V6","creditScore":"Average","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"1028362caa04cc8ff3526f0c0aa534","date":"2026-06-18","subid":"HELOC_4190V01","creditScore":"Average","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"1024321dcb7ad9d74054343ff9a79b","date":"2026-06-19","subid":"HELOC_4190V01","creditScore":"Good","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"1021ab52f12d34aee10df3142d3abe","date":"2026-06-19","subid":"HELOC_4190V01","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"1023201939deae913e4d122b8bd5b1","date":"2026-06-19","subid":"HELOC_4342V05","creditScore":"Good","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"1028d99024966e6f429d2b8c8256e4","date":"2026-06-19","subid":"HELOC_4341V6","creditScore":"Good","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"10209fad1f0d62e47f4471e0d5e465","date":"2026-06-19","subid":"Home_Equity_SEM_Focused","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":44000.0,"ltv":null,"state":null,"status":null,"setup":true,"setupDate":"2026-06-20"},{"partner":"rocket","tid":"1028b2e3f1be69f7f22fb2274a09b7","date":"2026-06-19","subid":"HELOC_4190V01","creditScore":"Good","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102e44cd0796337553127ecfcd7e16,HELOC_4190V01,1235","date":"2026-06-19","subid":"Unknown","creditScore":null,"creditType":"text","loanType":"Purchase","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102e44cd0796337553127ecfcd7e16","date":"2026-06-19","subid":"HELOC_4190V01","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"1027ff84afc42200a1ee7680270102","date":"2026-06-19","subid":"HELOC_4190V01","creditScore":"Good","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102f915f3e4d440af859bab05bd8f3","date":"2026-06-20","subid":"HELOC_4190V01","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102ed0fec9b1f9eeba7209684bb419","date":"2026-06-20","subid":"HELOC_4190V01","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102019725354e8a094a0aee4de4f71","date":"2026-06-20","subid":"HELOC_4190V01","creditScore":"Good","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"1020c71fe822b74946e59edb0d62cd","date":"2026-06-20","subid":"Home_Equity_SEM_Focused","creditScore":"Good","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102b075e17bfb5c1dbae30fc1cfd1d","date":"2026-06-20","subid":"HELOC_4190V01","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"10211a06c025f6e0a6584b39c28fa3","date":"2026-06-20","subid":"HELOC_4190V01","creditScore":"Good","creditType":"text","loanType":"Refinance","loanAmount":null,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"1025cab642c4b34e749729d9c1aca4","date":"2026-06-07","subid":"Home_Equity_SEM_Focused","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":180000.0,"ltv":null,"state":null,"status":null,"setup":true,"setupDate":"2026-06-07"},{"partner":"rocket","tid":"102eaba1483df292200fd9a8e67c21","date":"2026-06-13","subid":"OpenAI_Home_Equity_Loans","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":210000.0,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102c01b8914a9eede7b7341186f9f6","date":"2026-06-21","subid":"HELOC_4190V01","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":122000.0,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102b516c322330cfabebdf2f23b2da","date":"2026-06-21","subid":"Home_Equity_SEM_Focused","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":50000.0,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102468ed93e71dbd7bce7eb95f3486","date":"2026-06-21","subid":"HELOC_4190V01","creditScore":"Average","creditType":"text","loanType":"Refinance","loanAmount":254988.0,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"1025183f409a6913faf669800bdc31","date":"2026-06-21","subid":"Home_Equity_SEM_Focused","creditScore":"Good","creditType":"text","loanType":"Refinance","loanAmount":420000.0,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"102fcc47f5beab60f10840bb70e8c4","date":"2026-06-21","subid":"HELOC_4190V01","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":200000.0,"ltv":null,"state":null,"status":null},{"partner":"rocket","tid":"1023db9ffdee52899e133ea704486b","date":"2026-06-21","subid":"HELOC_4341V5","creditScore":"Excellent","creditType":"text","loanType":"Refinance","loanAmount":700000.0,"ltv":null,"state":null,"status":null}];
+// Init
+if (allLeads.length === 0 && typeof PRELOADED_LEADS !== 'undefined' && PRELOADED_LEADS.length) {
+  allLeads = PRELOADED_LEADS;
+  saveToStorage();
+}
+updateDashboard();
+</script>
+</body>
+</html>
